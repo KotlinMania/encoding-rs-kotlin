@@ -41,7 +41,7 @@ class SingleByteTest {
             }
         }
         val encoder = encoding.newEncoder()
-        val dst = ByteArray(128)
+        val dst = ByteArray(encoder.maxBufferLengthFromUtf16IfNoUnmappables(128)!!)
         val outcome = encoder.encodeFromUtf16(data, dst, true)
         assertEquals(CoderResult.InputEmpty, outcome.result)
         assertEquals(128, outcome.read)
