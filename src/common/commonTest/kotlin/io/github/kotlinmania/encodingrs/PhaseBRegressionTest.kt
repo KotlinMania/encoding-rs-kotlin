@@ -262,4 +262,11 @@ class PhaseBRegressionTest {
         assertNull(Utf16Decoder.new(false).maxUtf8BufferLength(Int.MAX_VALUE))
         assertNull(EucKrDecoder().maxUtf8BufferLengthWithoutReplacement(Int.MAX_VALUE))
     }
+
+    @Test
+    fun testIso88593AndIso88598TablesMatchUpstream() {
+        assertEquals(128, Data.iso88598.size)
+        assertEquals("\u05D0\u05EA", ISO_8859_8.decodeWithoutBomHandling(byteArrayOf(0xE0.toByte(), 0xFA.toByte())).first)
+        assertEquals("\u00D1", ISO_8859_3.decodeWithoutBomHandling(byteArrayOf(0xD1.toByte())).first)
+    }
 }
