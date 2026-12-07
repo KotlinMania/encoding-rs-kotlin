@@ -227,38 +227,84 @@ public class SingleByteEncoder(
             if (b0 in 0xC2..0xDF) {
                 needed = 2
                 if (srcPos + 2 > src.size) {
-                    return if (last) Triple(EncoderResult.Unmappable(0xFFFD), srcPos, dstPos) else Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                    return if (last) {
+                        Triple(EncoderResult.Unmappable(0xFFFD), src.size, dstPos)
+                    } else {
+                        Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                    }
                 }
                 val b1 = src[srcPos + 1].toInt() and 0xFF
                 if (b1 !in 0x80..0xBF) {
-                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos, dstPos)
+                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                 }
                 codePoint = ((b0 and 0x1F) shl 6) or (b1 and 0x3F)
             } else if (b0 in 0xE0..0xEF) {
                 needed = 3
-                if (srcPos + 3 > src.size) {
-                    return if (last) Triple(EncoderResult.Unmappable(0xFFFD), srcPos, dstPos) else Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                val b1Low = if (b0 == 0xE0) 0xA0 else 0x80
+                val b1High = if (b0 == 0xED) 0x9F else 0xBF
+                if (srcPos + 1 >= src.size) {
+                    return if (last) {
+                        Triple(EncoderResult.Unmappable(0xFFFD), src.size, dstPos)
+                    } else {
+                        Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                    }
                 }
                 val b1 = src[srcPos + 1].toInt() and 0xFF
+                if (b1 !in b1Low..b1High) {
+                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
+                }
+                if (srcPos + 2 >= src.size) {
+                    return if (last) {
+                        Triple(EncoderResult.Unmappable(0xFFFD), src.size, dstPos)
+                    } else {
+                        Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                    }
+                }
                 val b2 = src[srcPos + 2].toInt() and 0xFF
-                if (b1 !in 0x80..0xBF || b2 !in 0x80..0xBF) {
-                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos, dstPos)
+                if (b2 !in 0x80..0xBF) {
+                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 2, dstPos)
                 }
                 codePoint = ((b0 and 0x0F) shl 12) or ((b1 and 0x3F) shl 6) or (b2 and 0x3F)
             } else if (b0 in 0xF0..0xF4) {
                 needed = 4
-                if (srcPos + 4 > src.size) {
-                    return if (last) Triple(EncoderResult.Unmappable(0xFFFD), srcPos, dstPos) else Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                val b1Low = if (b0 == 0xF0) 0x90 else 0x80
+                val b1High = if (b0 == 0xF4) 0x8F else 0xBF
+                if (srcPos + 1 >= src.size) {
+                    return if (last) {
+                        Triple(EncoderResult.Unmappable(0xFFFD), src.size, dstPos)
+                    } else {
+                        Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                    }
                 }
                 val b1 = src[srcPos + 1].toInt() and 0xFF
+                if (b1 !in b1Low..b1High) {
+                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
+                }
+                if (srcPos + 2 >= src.size) {
+                    return if (last) {
+                        Triple(EncoderResult.Unmappable(0xFFFD), src.size, dstPos)
+                    } else {
+                        Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                    }
+                }
                 val b2 = src[srcPos + 2].toInt() and 0xFF
+                if (b2 !in 0x80..0xBF) {
+                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 2, dstPos)
+                }
+                if (srcPos + 3 >= src.size) {
+                    return if (last) {
+                        Triple(EncoderResult.Unmappable(0xFFFD), src.size, dstPos)
+                    } else {
+                        Triple(EncoderResult.InputEmpty, srcPos, dstPos)
+                    }
+                }
                 val b3 = src[srcPos + 3].toInt() and 0xFF
-                if (b1 !in 0x80..0xBF || b2 !in 0x80..0xBF || b3 !in 0x80..0xBF) {
-                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos, dstPos)
+                if (b3 !in 0x80..0xBF) {
+                    return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 3, dstPos)
                 }
                 codePoint = ((b0 and 0x07) shl 18) or ((b1 and 0x3F) shl 12) or ((b2 and 0x3F) shl 6) or (b3 and 0x3F)
             } else {
-                return Triple(EncoderResult.Unmappable(0xFFFD), srcPos, dstPos)
+                return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
             }
 
             if (codePoint > 0xFFFF) {

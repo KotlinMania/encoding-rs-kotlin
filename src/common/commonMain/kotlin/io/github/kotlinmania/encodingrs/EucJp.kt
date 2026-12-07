@@ -27,12 +27,18 @@ private sealed class EucJpPending {
 class EucJpDecoder internal constructor() {
     private var pending: EucJpPending = EucJpPending.None
 
+    internal fun snapshotState(): Any = pending
+
+    internal fun restoreState(state: Any) {
+        pending = state as EucJpPending
+    }
+
     public fun isNone(): Boolean = inNeutralState()
 
     public fun inNeutralState(): Boolean = pending is EucJpPending.None
 
-    private fun plusOneIfLead(byteLength: Int): Int =
-        if (pending is EucJpPending.None) byteLength else byteLength + 1
+    private fun plusOneIfLead(byteLength: Int): Int? =
+        if (pending is EucJpPending.None) byteLength else checkedAdd(byteLength, 1)
 
     public fun maxUtf16BufferLength(byteLength: Int): Int? =
         plusOneIfLead(byteLength)
@@ -41,7 +47,7 @@ class EucJpDecoder internal constructor() {
         maxUtf8BufferLength(byteLength)
 
     public fun maxUtf8BufferLength(byteLength: Int): Int? =
-        if (byteLength > Int.MAX_VALUE / 3 - 1) null else 3 * plusOneIfLead(byteLength)
+        checkedMul(3, plusOneIfLead(byteLength))
 
     public fun decodeToUtf16Raw(
         src: ByteArray,

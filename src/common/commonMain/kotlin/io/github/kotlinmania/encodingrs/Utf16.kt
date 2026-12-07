@@ -15,13 +15,13 @@ public class Utf16Decoder(
         1 + (if (leadByte != null) 1 else 0) + (if (leadSurrogate == 0) 0 else 2)
 
     public fun maxUtf16BufferLength(byteLength: Int): Int? =
-        1 + (byteLength + additionalFromState()) / 2
+        checkedAdd(1, checkedDiv(checkedAdd(byteLength, additionalFromState()), 2))
 
     public fun maxUtf8BufferLengthWithoutReplacement(byteLength: Int): Int? =
-        1 + 3 * ((byteLength + additionalFromState()) / 2)
+        checkedAdd(1, checkedMul(3, checkedDiv(checkedAdd(byteLength, additionalFromState()), 2)))
 
     public fun maxUtf8BufferLength(byteLength: Int): Int? =
-        1 + 3 * ((byteLength + additionalFromState()) / 2)
+        checkedAdd(1, checkedMul(3, checkedDiv(checkedAdd(byteLength, additionalFromState()), 2)))
 
     public fun decodeToUtf16Raw(
         src: ByteArray,

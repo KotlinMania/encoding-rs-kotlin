@@ -5,24 +5,34 @@ class Big5Decoder internal constructor(
     public var lead: Byte? = null,
     private var pendingHighSurrogate: Char? = null,
 ) {
+    internal data class Snapshot(
+        val lead: Byte?,
+        val pendingHighSurrogate: Char?,
+    )
+
+    internal fun snapshotState(): Snapshot = Snapshot(lead, pendingHighSurrogate)
+
+    internal fun restoreState(state: Snapshot) {
+        lead = state.lead
+        pendingHighSurrogate = state.pendingHighSurrogate
+    }
+
     public fun inNeutralState(): Boolean = lead == null && pendingHighSurrogate == null
 
-    private fun plusOneIfLead(byteLength: Int): Int =
-        if (lead == null) byteLength else byteLength + 1
+    private fun plusOneIfLead(byteLength: Int): Int? =
+        if (lead == null) byteLength else checkedAdd(byteLength, 1)
 
     public fun maxUtf16BufferLength(byteLength: Int): Int? =
-        plusOneIfLead(byteLength) + 1
+        checkedAdd(1, plusOneIfLead(byteLength))
 
     public fun maxUtf8BufferLengthWithoutReplacement(byteLength: Int): Int? {
-        val len = plusOneIfLead(byteLength)
-        if (len > Int.MAX_VALUE / 2 - 1) return null
-        return len * 2 + 2
+        val len = plusOneIfLead(byteLength) ?: return null
+        return checkedAdd(2, checkedMul(2, len))
     }
 
     public fun maxUtf8BufferLength(byteLength: Int): Int? {
-        val len = plusOneIfLead(byteLength)
-        if (len > Int.MAX_VALUE / 3 - 1) return null
-        return len * 3 + 3
+        val len = plusOneIfLead(byteLength) ?: return null
+        return checkedAdd(3, checkedMul(3, len))
     }
 
     public fun decodeToUtf16Raw(

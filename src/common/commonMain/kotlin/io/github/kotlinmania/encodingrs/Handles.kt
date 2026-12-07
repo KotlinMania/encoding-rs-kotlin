@@ -27,7 +27,7 @@ public sealed class NonAscii {
     ) : NonAscii()
 
     public data class Astral(
-        public val astral: Char,
+        public val astral: Int,
     ) : NonAscii()
 }
 
@@ -46,7 +46,7 @@ public interface Endian {
 }
 
 public data object BigEndian : Endian {
-    override val oppositeEndian: Boolean = false
+    override val oppositeEndian: Boolean = true
 }
 
 public data object LittleEndian : Endian {
@@ -98,7 +98,21 @@ public class UnalignedU16Slice(
         return null
     }
 
-    public fun copyUnalignedBasicLatinToAsciiAlu(dst: ByteArray, dstOffset: Int = 0): Pair<Char, Int>? = null
+    public fun copyUnalignedBasicLatinToAsciiAlu(
+        dst: ByteArray,
+        dstOffset: Int = 0,
+        oppositeEndian: Boolean = false,
+    ): Pair<Char, Int>? {
+        val count = minOf(len, dst.size - dstOffset)
+        for (i in 0 until count) {
+            val unit = swapIfOppositeEndian(at(i), oppositeEndian)
+            if (unit.code >= 0x80) {
+                return Pair(unit, i)
+            }
+            dst[dstOffset + i] = unit.code.toByte()
+        }
+        return null
+    }
 
     public fun swapIfOppositeEndian(unit: Char, oppositeEndian: Boolean): Char {
         if (oppositeEndian) {
@@ -108,11 +122,73 @@ public class UnalignedU16Slice(
         return unit
     }
 
-    public fun copyUnalignedBasicLatinToAscii(dst: ByteArray, dstOffset: Int = 0): Pair<Char, Int>? = null
+    public fun copyUnalignedBasicLatinToAscii(
+        dst: ByteArray,
+        dstOffset: Int = 0,
+        oppositeEndian: Boolean = false,
+    ): Pair<Char, Int>? = copyUnalignedBasicLatinToAsciiAlu(dst, dstOffset, oppositeEndian)
 
-    public fun convertUnalignedUtf16ToUtf8(dst: ByteArray, dstOffset: Int = 0): Pair<Int, Int> = Pair(0, 0)
+    public fun convertUnalignedUtf16ToUtf8(
+        dst: ByteArray,
+        dstOffset: Int = 0,
+        oppositeEndian: Boolean = false,
+    ): Pair<Int, Int> {
+        var srcIdx = 0
+        var dstPos = dstOffset
+        while (srcIdx < len) {
+            val unit = swapIfOppositeEndian(at(srcIdx), oppositeEndian)
+            val code = unit.code
+            if (code < 0x80) {
+                if (dstPos >= dst.size) break
+                dst[dstPos++] = code.toByte()
+                srcIdx++
+            } else if (code <= 0x07FF) {
+                if (dstPos + 2 > dst.size) break
+                dst[dstPos++] = (0xC0 or (code shr 6)).toByte()
+                dst[dstPos++] = (0x80 or (code and 0x3F)).toByte()
+                srcIdx++
+            } else if (code in 0xD800..0xDBFF) {
+                if (srcIdx + 1 >= len) break
+                val low = swapIfOppositeEndian(at(srcIdx + 1), oppositeEndian).code
+                if (low in 0xDC00..0xDFFF) {
+                    if (dstPos + 4 > dst.size) break
+                    val cp = 0x10000 + ((code - 0xD800) shl 10) + (low - 0xDC00)
+                    dst[dstPos++] = (0xF0 or (cp shr 18)).toByte()
+                    dst[dstPos++] = (0x80 or ((cp shr 12) and 0x3F)).toByte()
+                    dst[dstPos++] = (0x80 or ((cp shr 6) and 0x3F)).toByte()
+                    dst[dstPos++] = (0x80 or (cp and 0x3F)).toByte()
+                    srcIdx += 2
+                } else {
+                    break
+                }
+            } else if (code in 0xDC00..0xDFFF) {
+                break
+            } else {
+                if (dstPos + 3 > dst.size) break
+                dst[dstPos++] = (0xE0 or (code shr 12)).toByte()
+                dst[dstPos++] = (0x80 or ((code shr 6) and 0x3F)).toByte()
+                dst[dstPos++] = (0x80 or (code and 0x3F)).toByte()
+                srcIdx++
+            }
+        }
+        return Pair(srcIdx, dstPos - dstOffset)
+    }
 
-    public fun copyUtf16From(src: CharArray, srcOffset: Int = 0): Int = 0
+    public fun copyUtf16From(
+        src: CharArray,
+        srcOffset: Int = 0,
+        oppositeEndian: Boolean = false,
+    ): Int {
+        val count = minOf(len, src.size - srcOffset)
+        for (i in 0 until count) {
+            val unit = swapIfOppositeEndian(src[srcOffset + i], oppositeEndian)
+            val code = unit.code
+            val byteIndex = offset + i * 2
+            bytes[byteIndex] = (code and 0xFF).toByte()
+            bytes[byteIndex + 1] = (code ushr 8).toByte()
+        }
+        return count
+    }
 
     public companion object {
         public fun new(bytes: ByteArray, offset: Int = 0, len: Int = bytes.size / 2): UnalignedU16Slice =
@@ -589,7 +665,8 @@ public class Utf16Source(
                 val second = slice[pos]
                 if (second.isLowSurrogate()) {
                     pos += 1
-                    return Unicode.NonAsciiValue(NonAscii.Astral(second))
+                    val astral = ((code - 0xD800) shl 10) + (second.code - 0xDC00) + 0x10000
+                    return Unicode.NonAsciiValue(NonAscii.Astral(astral))
                 }
             }
             return Unicode.NonAsciiValue(NonAscii.BmpExclAscii('\uFFFD'))
@@ -625,7 +702,8 @@ public class Utf16Source(
                         if (c.isHighSurrogate()) {
                             if (pos < slice.size && slice[pos].isLowSurrogate()) {
                                 val second = slice[pos++]
-                                NonAscii.Astral(second)
+                                val astral = ((c.code - 0xD800) shl 10) + (second.code - 0xDC00) + 0x10000
+                                NonAscii.Astral(astral)
                             } else {
                                 NonAscii.BmpExclAscii('\uFFFD')
                             }
@@ -664,7 +742,8 @@ public class Utf16Source(
                         if (c.isHighSurrogate()) {
                             if (pos < slice.size && slice[pos].isLowSurrogate()) {
                                 val second = slice[pos++]
-                                NonAscii.Astral(second)
+                                val astral = ((c.code - 0xD800) shl 10) + (second.code - 0xDC00) + 0x10000
+                                NonAscii.Astral(astral)
                             } else {
                                 NonAscii.BmpExclAscii('\uFFFD')
                             }
@@ -764,7 +843,7 @@ public class Utf8Source(
                 ((slice[pos++].toInt() and 0x3F) shl 12) or
                 ((slice[pos++].toInt() and 0x3F) shl 6) or
                 (slice[pos++].toInt() and 0x3F)
-        return Unicode.NonAsciiValue(NonAscii.Astral(point.toChar()))
+        return Unicode.NonAsciiValue(NonAscii.Astral(point))
     }
 
     internal fun unread(): Int {
@@ -805,7 +884,7 @@ public class Utf8Source(
                                 ((slice[pos + 2].toInt() and 0x3F) shl 6) or
                                 (slice[pos + 3].toInt() and 0x3F)
                         pos += 4
-                        NonAscii.Astral(point.toChar())
+                        NonAscii.Astral(point)
                     }
                 return CopyAsciiResult.GoOn(Pair(nonAscii, ByteOneHandle(dest)))
             }
@@ -848,7 +927,7 @@ public class Utf8Source(
                                     ((slice[pos + 2].toInt() and 0x3F) shl 6) or
                                     (slice[pos + 3].toInt() and 0x3F)
                             pos += 4
-                            NonAscii.Astral(point.toChar())
+                            NonAscii.Astral(point)
                         }
                     return CopyAsciiResult.GoOn(Pair(nonAscii, ByteTwoHandle(dest)))
                 } else {
@@ -894,7 +973,7 @@ public class Utf8Source(
                                     ((slice[pos + 2].toInt() and 0x3F) shl 6) or
                                     (slice[pos + 3].toInt() and 0x3F)
                             pos += 4
-                            NonAscii.Astral(point.toChar())
+                            NonAscii.Astral(point)
                         }
                     return CopyAsciiResult.GoOn(Pair(nonAscii, ByteFourHandle(dest)))
                 } else {

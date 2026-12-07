@@ -4,10 +4,16 @@ package io.github.kotlinmania.encodingrs
 public class ShiftJisDecoder internal constructor(
     private var lead: Int = 0,
 ) {
+    internal fun snapshotState(): Int = lead
+
+    internal fun restoreState(state: Int) {
+        lead = state
+    }
+
     public fun inNeutralState(): Boolean = lead == 0
 
-    private fun plusOneIfLead(byteLength: Int): Int =
-        if (lead == 0) byteLength else byteLength + 1
+    private fun plusOneIfLead(byteLength: Int): Int? =
+        if (lead == 0) byteLength else checkedAdd(byteLength, 1)
 
     public fun maxUtf16BufferLength(byteLength: Int): Int? =
         plusOneIfLead(byteLength)
@@ -16,7 +22,7 @@ public class ShiftJisDecoder internal constructor(
         maxUtf8BufferLength(byteLength)
 
     public fun maxUtf8BufferLength(byteLength: Int): Int? =
-        if (byteLength > Int.MAX_VALUE / 3 - 1) null else 3 * plusOneIfLead(byteLength)
+        checkedMul(3, plusOneIfLead(byteLength))
 
     public fun decodeToUtf16Raw(
         src: ByteArray,

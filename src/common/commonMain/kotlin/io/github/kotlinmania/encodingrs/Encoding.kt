@@ -145,14 +145,17 @@ class Encoding internal constructor(
                 var srcPos = 0
                 val d = newDecoderWithoutBomHandling()
                 val tempDst = CharArray(128)
-                while (srcPos < bytes.size) {
-                    val (r, inRead, outWritten) = d.decodeToUtf16Raw(bytes.copyOfRange(srcPos, bytes.size), tempDst, true)
+                while (true) {
+                    val (r, inRead, outWritten) =
+                        d.decodeToUtf16Raw(bytes.copyOfRange(srcPos, bytes.size), tempDst, true)
                     for (i in 0 until outWritten) {
                         sb.append(tempDst[i])
                     }
                     srcPos += inRead
-                    if (r is DecoderResult.Malformed) {
-                        sb.append('\uFFFD')
+                    when (r) {
+                        is DecoderResult.Malformed -> sb.append('\uFFFD')
+                        is DecoderResult.InputEmpty -> if (srcPos >= bytes.size) break
+                        is DecoderResult.OutputFull -> continue
                     }
                 }
                 sb.toString()
@@ -929,6 +932,8 @@ class Decoder internal constructor(
     private var variant: VariantDecoder,
     sniffing: BomHandling,
 ) {
+    private var pendingReplacement: Boolean = false
+
     private var lifeCycle: DecoderLifeCycle =
         when (sniffing) {
             BomHandling.Off -> DecoderLifeCycle.Converting
@@ -1625,6 +1630,14 @@ class Decoder internal constructor(
         var totalRead = 0
         var totalWritten = 0
         var hadErrors = false
+        if (pendingReplacement) {
+            hadErrors = true
+            if (dst.isEmpty()) {
+                return DecodeResult(CoderResult.OutputFull, 0, 0, true)
+            }
+            dst[totalWritten++] = '\uFFFD'
+            pendingReplacement = false
+        }
         while (true) {
             val currentSlice = if (totalRead == 0) src else src.copyOfRange(totalRead, src.size)
             val currentDst = CharArray(dst.size - totalWritten)
@@ -1642,6 +1655,7 @@ class Decoder internal constructor(
                 is DecoderResult.Malformed -> {
                     hadErrors = true
                     if (totalWritten >= dst.size) {
+                        pendingReplacement = true
                         return DecodeResult(CoderResult.OutputFull, totalRead, totalWritten, hadErrors)
                     }
                     dst[totalWritten++] = '\uFFFD'
@@ -1658,6 +1672,16 @@ class Decoder internal constructor(
         var totalRead = 0
         var totalWritten = 0
         var hadErrors = false
+        if (pendingReplacement) {
+            hadErrors = true
+            if (dst.size < 3) {
+                return DecodeResult(CoderResult.OutputFull, 0, 0, true)
+            }
+            dst[totalWritten++] = 0xEF.toByte()
+            dst[totalWritten++] = 0xBF.toByte()
+            dst[totalWritten++] = 0xBD.toByte()
+            pendingReplacement = false
+        }
         while (true) {
             val currentSlice = if (totalRead == 0) src else src.copyOfRange(totalRead, src.size)
             val currentDst = ByteArray(dst.size - totalWritten)
@@ -1674,12 +1698,13 @@ class Decoder internal constructor(
                 }
                 is DecoderResult.Malformed -> {
                     hadErrors = true
-                    val replacement = byteArrayOf(0xEF.toByte(), 0xBF.toByte(), 0xBD.toByte())
                     if (totalWritten + 3 > dst.size) {
+                        pendingReplacement = true
                         return DecodeResult(CoderResult.OutputFull, totalRead, totalWritten, hadErrors)
                     }
-                    replacement.copyInto(dst, destinationOffset = totalWritten)
-                    totalWritten += 3
+                    dst[totalWritten++] = 0xEF.toByte()
+                    dst[totalWritten++] = 0xBF.toByte()
+                    dst[totalWritten++] = 0xBD.toByte()
                 }
             }
         }
@@ -1766,7 +1791,9 @@ class Encoder internal constructor(
         dst: MutableList<Byte>,
         last: Boolean = false,
     ): Triple<CoderResult, Int, Boolean> {
-        val out = ByteArray(maxBufferLengthFromUtf8IfNoUnmappables(src.length) ?: (src.length * 3 + 4))
+        val utf8ByteLen = src.encodeToByteArray().size
+        val out =
+            ByteArray(maxBufferLengthFromUtf8IfNoUnmappables(utf8ByteLen) ?: (utf8ByteLen * 3 + 4))
         val res = encodeFromUtf8(src, out, last)
         for (i in 0 until res.written) {
             dst.add(out[i])
@@ -1779,7 +1806,9 @@ class Encoder internal constructor(
         dst: MutableList<Byte>,
         last: Boolean = false,
     ): Pair<EncoderResult, Int> {
-        val out = ByteArray(maxBufferLengthFromUtf8WithoutReplacement(src.length) ?: (src.length * 3 + 4))
+        val utf8ByteLen = src.encodeToByteArray().size
+        val out =
+            ByteArray(maxBufferLengthFromUtf8WithoutReplacement(utf8ByteLen) ?: (utf8ByteLen * 3 + 4))
         val (res, read, written) = encodeFromUtf8WithoutReplacement(src, out, last)
         for (i in 0 until written) {
             dst.add(out[i])
@@ -2043,118 +2072,6 @@ private object EncodingVisitor : Visitor<Encoding> {
             SerdeResult.failure(SerdeError.custom("invalid encoding label: $v"))
         }
     }
-}
-
-/**
- * Demo structure matching upstream serde tests.
- */
-public data class Demo(
-    public val num: UInt,
-    public val name: String,
-    public val enc: Encoding,
-) : Serialize {
-    override fun <Ok> serialize(serializer: Serializer<Ok>): SerdeResult<Ok> {
-        val struct = serializer.serializeStruct("Demo", 3).getOrElse { return SerdeResult.failure(it) }
-        struct.serializeField("num", SerdeUInt(num)).getOrElse { return SerdeResult.failure(it) }
-        struct.serializeField("name", SerdeString(name)).getOrElse { return SerdeResult.failure(it) }
-        struct.serializeField("enc", enc).getOrElse { return SerdeResult.failure(it) }
-        return struct.end()
-    }
-
-    public companion object : Deserialize<Demo> {
-        override fun <D> deserialize(deserializer: D): SerdeResult<Demo>
-            where D : Deserializer =
-            deserializer.deserializeStruct("Demo", listOf("num", "name", "enc"), DemoVisitor)
-    }
-}
-
-private class SerdeUInt(
-    private val value: UInt,
-) : Serialize {
-    override fun <Ok> serialize(serializer: Serializer<Ok>): SerdeResult<Ok> = serializer.serializeU32(value)
-}
-
-private class SerdeString(
-    private val value: String,
-) : Serialize {
-    override fun <Ok> serialize(serializer: Serializer<Ok>): SerdeResult<Ok> = serializer.serializeStr(value)
-}
-
-private object DemoVisitor : Visitor<Demo> {
-    override fun expecting(): String = "struct Demo"
-
-    override fun <A> visitMap(access: A): SerdeResult<Demo>
-        where A : io.github.kotlinmania.serdecore.de.MapAccess {
-        var num: UInt? = null
-        var name: String? = null
-        var enc: Encoding? = null
-        while (true) {
-            val key = access.nextKeySeed(DemoFieldSeed).getOrElse { return SerdeResult.failure(it) } ?: break
-            when (key) {
-                DemoField.Num -> num = access.nextValueSeed(UIntSeed).getOrElse { return SerdeResult.failure(it) }
-                DemoField.Name -> name = access.nextValueSeed(StringSeed).getOrElse { return SerdeResult.failure(it) }
-                DemoField.Enc -> enc = access.nextValueSeed(EncodingSeed).getOrElse { return SerdeResult.failure(it) }
-            }
-        }
-        if (num == null) return SerdeResult.failure(SerdeError.missingField("num"))
-        if (name == null) return SerdeResult.failure(SerdeError.missingField("name"))
-        if (enc == null) return SerdeResult.failure(SerdeError.missingField("enc"))
-        return SerdeResult.success(Demo(num, name, enc))
-    }
-}
-
-private enum class DemoField { Num, Name, Enc }
-
-private object DemoFieldSeed : io.github.kotlinmania.serdecore.de.DeserializeSeed<DemoField> {
-    override fun <D> deserialize(deserializer: D): SerdeResult<DemoField>
-        where D : Deserializer =
-        deserializer.deserializeIdentifier(DemoFieldVisitor)
-}
-
-private object DemoFieldVisitor : Visitor<DemoField> {
-    override fun expecting(): String = "field identifier"
-
-    override fun visitStr(v: String): SerdeResult<DemoField> =
-        when (v) {
-            "num" -> SerdeResult.success(DemoField.Num)
-            "name" -> SerdeResult.success(DemoField.Name)
-            "enc" -> SerdeResult.success(DemoField.Enc)
-            else -> SerdeResult.failure(SerdeError.unknownField(v, listOf("num", "name", "enc")))
-        }
-}
-
-private object UIntSeed : io.github.kotlinmania.serdecore.de.DeserializeSeed<UInt> {
-    override fun <D> deserialize(deserializer: D): SerdeResult<UInt>
-        where D : Deserializer =
-        deserializer.deserializeU32(UIntVisitor)
-}
-
-private object UIntVisitor : Visitor<UInt> {
-    override fun expecting(): String = "an unsigned 32-bit integer"
-
-    override fun visitU32(v: UInt): SerdeResult<UInt> = SerdeResult.success(v)
-
-    override fun visitU64(v: ULong): SerdeResult<UInt> = SerdeResult.success(v.toUInt())
-
-    override fun visitI64(v: Long): SerdeResult<UInt> = SerdeResult.success(v.toUInt())
-}
-
-private object StringSeed : io.github.kotlinmania.serdecore.de.DeserializeSeed<String> {
-    override fun <D> deserialize(deserializer: D): SerdeResult<String>
-        where D : Deserializer =
-        deserializer.deserializeStr(StringVisitor)
-}
-
-private object StringVisitor : Visitor<String> {
-    override fun expecting(): String = "a string"
-
-    override fun visitStr(v: String): SerdeResult<String> = SerdeResult.success(v)
-}
-
-private object EncodingSeed : io.github.kotlinmania.serdecore.de.DeserializeSeed<Encoding> {
-    override fun <D> deserialize(deserializer: D): SerdeResult<Encoding>
-        where D : Deserializer =
-        Encoding.deserialize(deserializer)
 }
 
 /**
