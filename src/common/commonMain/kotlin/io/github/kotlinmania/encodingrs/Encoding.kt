@@ -1,8 +1,5 @@
 package io.github.kotlinmania.encodingrs
 
-import io.github.kotlinmania.rustlang.core.num.checkedAdd as rustCheckedAdd
-import io.github.kotlinmania.rustlang.core.num.checkedDiv as rustCheckedDiv
-import io.github.kotlinmania.rustlang.core.num.checkedMul as rustCheckedMul
 import io.github.kotlinmania.rustlang.core.num.wrappingSub
 import io.github.kotlinmania.serde.SerdeError
 import io.github.kotlinmania.serde.SerdeResult
@@ -11,6 +8,9 @@ import io.github.kotlinmania.serdecore.de.Deserializer
 import io.github.kotlinmania.serdecore.de.Visitor
 import io.github.kotlinmania.serdecore.ser.Serialize
 import io.github.kotlinmania.serdecore.ser.Serializer
+import io.github.kotlinmania.rustlang.core.num.checkedAdd as rustCheckedAdd
+import io.github.kotlinmania.rustlang.core.num.checkedDiv as rustCheckedDiv
+import io.github.kotlinmania.rustlang.core.num.checkedMul as rustCheckedMul
 
 // This has to be the max length of an NCR instead of max
 // minus one, because we can't rely on getting the minus
