@@ -9,13 +9,11 @@ import kotlin.test.assertTrue
 
 class ShiftJisTest {
     private fun decodeShiftJis(bytes: ByteArray, expect: String) {
-        val (decoded, _, _) = Encoding.SHIFT_JIS.decode(bytes)
-        assertEquals(expect, decoded)
+        Testing.decode(SHIFT_JIS, bytes, expect)
     }
 
     private fun encodeShiftJis(string: String, expect: ByteArray) {
-        val (encoded, _, _) = Encoding.SHIFT_JIS.encode(string)
-        assertContentEquals(expect, encoded)
+        Testing.encode(SHIFT_JIS, string, expect)
     }
 
     @Test

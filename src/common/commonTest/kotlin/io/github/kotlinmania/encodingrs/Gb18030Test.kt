@@ -8,18 +8,15 @@ import kotlin.test.assertFalse
 
 class Gb18030Test {
     private fun decodeGb18030(bytes: ByteArray, expect: String) {
-        val (decoded, _, _) = Encoding.GB18030.decode(bytes)
-        assertEquals(expect, decoded)
+        Testing.decode(GB18030, bytes, expect)
     }
 
     private fun encodeGb18030(string: String, expect: ByteArray) {
-        val (encoded, _, _) = Encoding.GB18030.encode(string)
-        assertContentEquals(expect, encoded)
+        Testing.encode(GB18030, string, expect)
     }
 
     private fun encodeGbk(string: String, expect: ByteArray) {
-        val (encoded, _, _) = Encoding.GBK.encode(string)
-        assertContentEquals(expect, encoded)
+        Testing.encode(GBK, string, expect)
     }
 
     @Test

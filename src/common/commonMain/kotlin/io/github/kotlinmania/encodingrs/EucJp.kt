@@ -408,29 +408,37 @@ class EucJpEncoder internal constructor() {
                 }
             }
 
-            val pointer =
-                jis0208RangeEncode(bmp)
-                    ?: if (bmp in 0xFA0E..0xFA2D || bmp == 0xF929 || bmp == 0xF9DC) {
-                        position(IBM_KANJI, 0, IBM_KANJI.size, bmp)?.let {
-                            val lead = (it / 94) + 0xF9
-                            val trail = (it % 94) + 0xA1
-                            if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
-                            dst[dstPos++] = lead.toByte()
-                            dst[dstPos++] = trail.toByte()
-                            srcPos++
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                    ?: ibmSymbolEncode(bmp)
-                    ?: jis0208SymbolEncode(bmp)
-
-            if (pointer == null) {
-                if (bmp !in 0xFA0E..0xFA2D && bmp != 0xF929 && bmp != 0xF9DC) {
-                    return Triple(EncoderResult.Unmappable(bmp), srcPos + 1, dstPos)
+            val rangePointer = jis0208RangeEncode(bmp)
+            if (rangePointer != null) {
+                val lead = (rangePointer / 94) + 0xA1
+                val trail = (rangePointer % 94) + 0xA1
+                if (dstPos + 2 > dst.size) {
+                    return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                 }
+                dst[dstPos++] = lead.toByte()
+                dst[dstPos++] = trail.toByte()
+                srcPos++
                 continue
+            }
+
+            if (bmp in 0xFA0E..0xFA2D || bmp == 0xF929 || bmp == 0xF9DC) {
+                val pos = position(IBM_KANJI, 0, IBM_KANJI.size, bmp)
+                if (pos != null) {
+                    val lead = (pos / 94) + 0xF9
+                    val trail = (pos % 94) + 0xA1
+                    if (dstPos + 2 > dst.size) {
+                        return Triple(EncoderResult.OutputFull, srcPos, dstPos)
+                    }
+                    dst[dstPos++] = lead.toByte()
+                    dst[dstPos++] = trail.toByte()
+                    srcPos++
+                    continue
+                }
+            }
+
+            val pointer = ibmSymbolEncode(bmp) ?: jis0208SymbolEncode(bmp)
+            if (pointer == null) {
+                return Triple(EncoderResult.Unmappable(bmp), srcPos + 1, dstPos)
             }
 
             val lead = (pointer / 94) + 0xA1

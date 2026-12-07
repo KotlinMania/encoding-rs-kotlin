@@ -9,13 +9,11 @@ import kotlin.test.assertTrue
 
 class EucJpTest {
     private fun decodeEucJp(bytes: ByteArray, expect: String) {
-        val (decoded, _, _) = Encoding.EUC_JP.decode(bytes)
-        assertEquals(expect, decoded)
+        Testing.decode(EUC_JP, bytes, expect)
     }
 
     private fun encodeEucJp(string: String, expect: ByteArray) {
-        val (encoded, _, _) = Encoding.EUC_JP.encode(string)
-        assertContentEquals(expect, encoded)
+        Testing.encode(EUC_JP, string, expect)
     }
 
     @Test

@@ -45,8 +45,8 @@ internal sealed class VariantEncoding {
             EucKr -> VariantDecoder.EucKr(EucKrDecoder.new())
             UserDefined -> VariantDecoder.UserDefined(UserDefinedDecoder.new())
             Replacement -> VariantDecoder.Replacement(ReplacementDecoder.new())
-            Utf16Be -> VariantDecoder.Utf16Be(Utf16Decoder.new(false))
-            Utf16Le -> VariantDecoder.Utf16Le(Utf16Decoder.new(true))
+            Utf16Be -> VariantDecoder.Utf16Be(Utf16Decoder.new(true))
+            Utf16Le -> VariantDecoder.Utf16Le(Utf16Decoder.new(false))
         }
 
     fun newEncoder(encoding: Encoding): Encoder =
@@ -354,6 +354,7 @@ internal sealed class VariantEncoder {
         when (this) {
             Utf8 -> Utf8Encoder().encodeFromUtf8Raw(src, dst, last)
             is SingleByte -> encoder.encodeFromUtf8Raw(src.encodeToByteArray(), dst, last)
+            is UserDefined -> encoder.encodeFromUtf8Raw(src, dst, last)
             else -> {
                 val (result, read, written) = encodeFromUtf16Raw(src.toCharArray(), dst, last)
                 Triple(result, src.substring(0, read).encodeToByteArray().size, written)

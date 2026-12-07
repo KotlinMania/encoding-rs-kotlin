@@ -83,20 +83,30 @@ public class UserDefinedEncoder {
         var srcPos = 0
         var dstPos = 0
         while (srcPos < src.size) {
+            if (dstPos >= dst.size) {
+                return Triple(EncoderResult.OutputFull, srcPos, dstPos)
+            }
             val c = src[srcPos]
             if (c <= '\u007F') {
-                if (dstPos >= dst.size) {
-                    return Triple(EncoderResult.OutputFull, srcPos, dstPos)
-                }
                 dst[dstPos++] = c.code.toByte()
                 srcPos++
                 continue
             }
-            if (c < '\uF780' || c > '\uF7FF') {
-                return Triple(EncoderResult.Unmappable(c), srcPos, dstPos)
+            if (c.isHighSurrogate()) {
+                if (srcPos + 1 < src.size) {
+                    val next = src[srcPos + 1]
+                    if (next.isLowSurrogate()) {
+                        val astral = ((c.code - 0xD800) shl 10) + (next.code - 0xDC00) + 0x10000
+                        return Triple(EncoderResult.Unmappable(astral), srcPos + 2, dstPos)
+                    }
+                }
+                return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
             }
-            if (dstPos >= dst.size) {
-                return Triple(EncoderResult.OutputFull, srcPos, dstPos)
+            if (c.isLowSurrogate()) {
+                return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
+            }
+            if (c < '\uF780' || c > '\uF7FF') {
+                return Triple(EncoderResult.Unmappable(c), srcPos + 1, dstPos)
             }
             dst[dstPos++] = (c.code - 0xF700).toByte()
             srcPos++
@@ -104,7 +114,19 @@ public class UserDefinedEncoder {
         return Triple(EncoderResult.InputEmpty, srcPos, dstPos)
     }
 
+    public fun encodeFromUtf8Raw(
+        src: String,
+        dst: ByteArray,
+        last: Boolean = false,
+    ): Triple<EncoderResult, Int, Int> {
+        val (result, read, written) = encodeFromUtf16Raw(src.toCharArray(), dst, last)
+        return Triple(result, src.substring(0, read).encodeToByteArray().size, written)
+    }
+
     public companion object {
         public fun new(): UserDefinedEncoder = UserDefinedEncoder()
+
+        public fun new(encoding: Encoding): Encoder =
+            Encoder(encoding, VariantEncoder.UserDefined(UserDefinedEncoder()))
     }
 }
