@@ -221,7 +221,7 @@ class PhaseBRegressionTest {
 
     @Test
     fun testSingleByteEncodeFromUtf8AdvancesOnInvalidBytes() {
-        val encoder = SingleByteEncoder(Data.windows1252)
+        val encoder = SingleByteEncoder(Data.windows1252, 0, 0, 0)
         val invalid = byteArrayOf(0xFF.toByte(), 0xE0.toByte(), 0x80.toByte(), 0xAF.toByte(), 0xED.toByte(), 0xA0.toByte(), 0x80.toByte(), 'a'.code.toByte())
         val dst = ByteArray(16)
         var pos = 0
