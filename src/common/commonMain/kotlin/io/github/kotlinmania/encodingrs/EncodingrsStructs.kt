@@ -22,6 +22,7 @@ import io.github.kotlinmania.rustlang.core.cmp.max
 import io.github.kotlinmania.rustlang.core.cmp.min
 import io.github.kotlinmania.rustlang.core.fmt.Error
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
+import io.github.kotlinmania.rustlang.core.mem.TypeLayout
 import io.github.kotlinmania.rustlang.core.mem.constPtrFromRustCast
 import io.github.kotlinmania.rustlang.core.mem.kmCompareValues
 import io.github.kotlinmania.rustlang.core.num.checkedAdd
@@ -37,6 +38,13 @@ import io.github.kotlinmania.rustlang.core.slice.binarySearchBy
 import io.github.kotlinmania.rustlang.core.slice.len
 import io.github.kotlinmania.rustlang.core.str.fromUtf8Unchecked
 import io.github.kotlinmania.rustlang.core.str.len
+import io.github.kotlinmania.serdecore.de.Deserialize
+import io.github.kotlinmania.serdecore.de.Deserializer
+import io.github.kotlinmania.serdecore.de.Visitor
+import io.github.kotlinmania.serdecore.ser.Serialize
+import io.github.kotlinmania.serdecore.ser.Serializer
+
+public typealias Value = Encoding
 
 // END GENERATED CODE
 
@@ -107,7 +115,7 @@ import io.github.kotlinmania.rustlang.core.str.len
 public open class Encoding(
     internal var name: String,
     public var variant: VariantEncoding,
-) {
+) : Serialize, Deserialize {
     /**
      * Returns the name of this encoding.
      *
@@ -116,7 +124,7 @@ public open class Encoding(
      *
      * Available via the C wrapper.
      */
-    public open fun name(): String = this.name.asStr()
+    public open fun name(): String = this.name
 
     /**
      * Checks whether the _output encoding_ of this encoding can encode every
@@ -396,7 +404,7 @@ public open class Encoding(
             val validUpTo = utf8ValidUpTo(bytes)
             if (validUpTo == bytes.size) {
                 val str: String = fromUtf8Unchecked(bytes)
-                return str.asStr()
+                return str
             }
             return null
         }
@@ -410,7 +418,7 @@ public open class Encoding(
                     }
                 if (validUpTo1 == bytes.size) {
                     val str1: String = fromUtf8Unchecked(bytes)
-                    return str1.asStr()
+                    return str1
                 }
                 val decoder = this.newDecoderWithoutBomHandling()
                 val string = RustAllocString.withCapacity(checkedAdd(validUpTo1, decoder.maxUtf8BufferLengthWithoutReplacement(bytes.size - validUpTo1))!!)
@@ -588,6 +596,8 @@ public open class Encoding(
     }
 
     public open fun fmt(f: StringBuilder): Result<Unit, Error> = run { f.append("Encoding { ${this.name} }"); Result.Ok<Unit, Error>(Unit) }
+
+    public open fun <S> serialize(serializer: S): Result<Ok, Error> where S : Serializer = serializer.serializeStr(this.name)
 
     public companion object {
         /**
@@ -830,6 +840,39 @@ public open class Encoding(
          * Available via the C wrapper.
          */
         public fun iso2022JpAsciiValidUpTo(bytes: List<UByte>): Int = iso2022JpAsciiValidUpTo(bytes)
+
+        public fun <D> deserialize(deserializer: D): Result<Encoding, Error> where D : Deserializer = deserializer.deserializeStr(EncodingVisitor())
+    }
+}
+
+public open class EncodingVisitor : Visitor {
+    public open fun expecting(formatter: StringBuilder): Result<Unit, Error> = run { formatter.append("a valid encoding label"); Result.Ok<Unit, Error>(Unit) }
+
+    public open fun <E> visitStr(value: String, customEFn: (RustAllocString) -> Any?): Result<Encoding, E> where E : io.github.kotlinmania.serde.de.Error =
+        when (val matchVal = Encoding.forLabel(value.encodeToByteArray().map { it.toUByte() })) {
+            null -> {
+                Result.Err<Encoding, E>(customEFn(RustAllocString.from("invalid encoding label: $value")))
+            }
+            else -> {
+                val enc = matchVal
+                Result.Ok<Encoding, E>(enc)
+            }
+        }
+
+    public companion object {
+        public fun typeLayout(): TypeLayout<EncodingVisitor> =
+            object : TypeLayout<EncodingVisitor> {
+                override val alignBytes: Long = 1L
+                override val sizeBytes: Long = 0L
+                override fun readNative(addr: Long): EncodingVisitor =
+                    EncodingVisitor()
+                override fun writeNative(addr: Long, value: EncodingVisitor) {
+                }
+                override fun readBytes(buf: ByteArray, offset: Int): EncodingVisitor =
+                    EncodingVisitor()
+                override fun writeBytes(buf: ByteArray, offset: Int, value: EncodingVisitor) {
+                }
+            }
     }
 }
 

@@ -11,7 +11,7 @@ ktlint = "14.2.0"
 ktlintEngine = "1.8.0"
 kotlinxBenchmark = "0.5.0"
 serde = "0.1.12"
-serdeJson = "0.2.0"
+serdeJson = "0.2.1"
 rustLang = "0.3.5"
 btree = "0.2.5"
 
@@ -55,4 +55,11 @@ encoding-rs-kotlin-simd-accel-featureTest = [
 ]
 encoding-rs-kotlin-simd-accel-featureMain = [
   "rust-lang-kotlin",
+]
+encoding-rs-kotlin-alloc-featureTest = [
+  "btree-kotlin",
+  "rust-lang-kotlin",
+]
+encoding-rs-kotlin-serde-featureTest = [
+  "serde-json-kotlin",
 ]

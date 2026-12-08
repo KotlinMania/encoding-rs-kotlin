@@ -363,7 +363,7 @@ internal fun gbkEncodeNonUnified(bmp: UShort): Pair<Int, Int>? {
             val otherPointer1 = matchVal6
             val otherLead1 = otherPointer1.toInt() / (190 - 94)
             val otherTrail1 = otherPointer1.toInt() % (190 - 94)
-            val offset =
+            val offset: Int =
                 if (otherTrail1 < 0x3F) {
                     0x40
                 } else {
@@ -379,7 +379,7 @@ internal fun gbkEncodeNonUnified(bmp: UShort): Pair<Int, Int>? {
             else -> {
                 val pos5 = matchVal7
                 val trail = pos5 + 16
-                val offset1 =
+                val offset1: Int =
                     if (trail < 0x3F) {
                         0x40
                     } else {

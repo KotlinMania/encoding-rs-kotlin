@@ -245,13 +245,13 @@ public open class ShiftJisEncoder {
                                         } else {
                                             val bmpMinusKatakana = bmp.wrappingSub(0x30A1u.toUShort())
                                             if (bmpMinusKatakana < 0x56u.toUShort()) {
-                                                val trailOffset =
+                                                val trailOffset: UShort =
                                                     if (bmpMinusKatakana < 0x3Fu.toUShort()) {
-                                                        0x40
+                                                        0x40u.toUShort()
                                                     } else {
-                                                        0x41
+                                                        0x41u.toUShort()
                                                     }
-                                                handle.writeTwo(0x83, (trailOffset + bmpMinusKatakana).toUByte())
+                                                handle.writeTwo(0x83, ((trailOffset + bmpMinusKatakana).toUShort()).toUByte())
                                             } else {
                                                 val bmpMinusSpace = bmp.wrappingSub(0x3000u.toUShort())
                                                 if (bmpMinusSpace < 3u.toUShort()) {
@@ -428,13 +428,13 @@ public open class ShiftJisEncoder {
                                         } else {
                                             val bmpMinusKatakana = bmp.wrappingSub(0x30A1u.toUShort())
                                             if (bmpMinusKatakana < 0x56u.toUShort()) {
-                                                val trailOffset =
+                                                val trailOffset: UShort =
                                                     if (bmpMinusKatakana < 0x3Fu.toUShort()) {
-                                                        0x40
+                                                        0x40u.toUShort()
                                                     } else {
-                                                        0x41
+                                                        0x41u.toUShort()
                                                     }
-                                                handle.writeTwo(0x83, (trailOffset + bmpMinusKatakana).toUByte())
+                                                handle.writeTwo(0x83, ((trailOffset + bmpMinusKatakana).toUShort()).toUByte())
                                             } else {
                                                 val bmpMinusSpace = bmp.wrappingSub(0x3000u.toUShort())
                                                 if (bmpMinusSpace < 3u.toUShort()) {

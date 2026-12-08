@@ -472,7 +472,7 @@ public fun isUtf8Latin1(buffer: List<UByte>): Boolean = isUtf8Latin1Impl(buffer)
  * Fails fast. (I.e. returns before having read the whole buffer if code
  * points above U+00FF are discovered.
  */
-public fun isStrLatin1(buffer: String): Boolean = isStrLatin1Impl(buffer.asStr()) == null
+public fun isStrLatin1(buffer: String): Boolean = isStrLatin1Impl(buffer) == null
 
 /**
  * Checks whether the buffer represents only code point less than or equal
@@ -1193,13 +1193,13 @@ public fun checkUtf8ForLatin1AndBidi(buffer: List<UByte>): Latin1Bidi =
 public fun checkStrForLatin1AndBidi(buffer: String): Latin1Bidi {
     // The transition from the latin1 check to the bidi check isn't
     // optimal but not tweaking it to perfection today.
-    return when (val matchVal = isStrLatin1Impl(buffer.asStr())) {
+    return when (val matchVal = isStrLatin1Impl(buffer)) {
         null -> {
             Latin1Bidi.Latin1
         }
         else -> {
             val offset = matchVal
-            if (isStrBidi(buffer.substring(offset).asStr())) {
+            if (isStrBidi(buffer.substring(offset))) {
                 Latin1Bidi.Bidi
             } else {
                 Latin1Bidi.LeftToRight
@@ -1485,7 +1485,7 @@ public fun convertUtf16ToStrPartial(src: List<UShort>, dst: String): Pair<Int, I
  */
 public fun convertUtf16ToStr(src: List<UShort>, dst: String): Int {
     check(dst.length >= src.size * 3)
-    val (read, written) = convertUtf16ToStrPartial(src, dst.asStr())
+    val (read, written) = convertUtf16ToStrPartial(src, dst)
     check(read == src.size)
     return written
 }
@@ -1552,9 +1552,9 @@ public fun convertLatin1ToUtf8Partial(src: List<UByte>, dst: MutableList<UByte>)
                 }
                 totalRead += 1
                 // consume `nonAscii`
-                dst[totalWritten] = (((nonAscii.toUInt() shr 6).toUByte()) or 0xC0u.toUByte()).toUByte()
+                dst[totalWritten] = ((nonAscii.toUInt() shr 6).toUByte()) or 0xC0u.toUByte()
                 totalWritten += 1
-                dst[totalWritten] = ((nonAscii and 0x3Fu.toUByte()) or 0x80u.toUByte()).toUByte()
+                dst[totalWritten] = (nonAscii and 0x3Fu.toUByte()) or 0x80u.toUByte()
                 totalWritten += 1
                 continue
             }
@@ -1633,7 +1633,7 @@ public fun convertLatin1ToStrPartial(src: List<UByte>, dst: String): Pair<Int, I
  */
 public fun convertLatin1ToStr(src: List<UByte>, dst: String): Int {
     check(dst.length >= src.size * 2) { "Destination must not be shorter than the source times two." }
-    val (read, written) = convertLatin1ToStrPartial(src, dst.asStr())
+    val (read, written) = convertLatin1ToStrPartial(src, dst)
     check(read == src.size)
     return written
 }
@@ -1745,7 +1745,7 @@ public fun decodeLatin1(bytes: List<UByte>): String {
     if (upTo >= bytes.size) {
         check(upTo == bytes.size)
         val s: String = fromUtf8Unchecked(bytes)
-        return s.asStr()
+        return s
     }
     val (head, tail) = bytes.splitAt(upTo)
     val capacity = head.size + tail.size * 2
@@ -1814,7 +1814,7 @@ public fun utf8Latin1UpTo(buffer: List<UByte>): Int = run { val optRecv2 = isUtf
  * Returns the index of first byte that starts a non-Latin1 byte
  * sequence, or the length of the string if there are none.
  */
-public fun strLatin1UpTo(buffer: String): Int = (isStrLatin1Impl(buffer.asStr()) ?: buffer.length)
+public fun strLatin1UpTo(buffer: String): Int = (isStrLatin1Impl(buffer) ?: buffer.length)
 
 /**
  * Replaces unpaired surrogates in the input with the REPLACEMENT CHARACTER.

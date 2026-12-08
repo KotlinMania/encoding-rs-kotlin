@@ -18,7 +18,6 @@ import io.github.kotlinmania.encodingrs.handles.Utf8Source
 import io.github.kotlinmania.encodingrs.variant.VariantDecoder
 import io.github.kotlinmania.encodingrs.variant.VariantEncoder
 import io.github.kotlinmania.rustlang.core.char.fromU32Unchecked
-import io.github.kotlinmania.rustlang.core.convert.num.from
 import io.github.kotlinmania.rustlang.core.mem.PrimitiveLayouts
 import io.github.kotlinmania.rustlang.core.num.checkedMul
 import io.github.kotlinmania.rustlang.core.num.wrappingSub
@@ -499,7 +498,7 @@ public open class SingleByteEncoder(
                                         return Triple(EncoderResult.Unmappable('\ufffd'), converted + 1, converted)
                                     }
                                     // The next code unit is a low surrogate.
-                                    val astral: Char = fromU32Unchecked((UInt.from(nonAscii) shl 10) + second - (((0xD800u shl 10) - 0x10000u) + 0xDC00u))
+                                    val astral: Char = fromU32Unchecked((nonAscii.toUInt() shl 10) + second - (((0xD800u shl 10) - 0x10000u) + 0xDC00u))
                                     return Triple(EncoderResult.Unmappable(astral), converted + 2, converted)
                                 }
                                 if (highBits == 0xDC00u.toUShort()) {

@@ -150,7 +150,7 @@ public open class UnalignedU16Slice internal constructor(
         return UnalignedU16Slice.new(this.ptr.add(from * 2, PrimitiveLayouts.U8), this.len - from)
     }
 
-    public open fun <E : Endian> copyBmpTo(other: MutableList<UShort>, oppositeEndianEVal: Boolean = false): Pair<UShort, Int>? {
+    public open fun <E> copyBmpTo(other: MutableList<UShort>, oppositeEndianEVal: Boolean = false): Pair<UShort, Int>? {
         check(this.len <= other.size)
         for ((i, target) in other.mapIndexed { index, item -> Pair(index, item) }.take(this.len)) {
             val unit = swapIfOppositeEndian<E>(this.at(i), oppositeEndianEVal)
@@ -205,7 +205,7 @@ public open class UnalignedU16Slice internal constructor(
     }
 }
 
-internal fun <E : Endian> copyUnalignedBasicLatinToAsciiAlu(src: UnalignedU16Slice, dst: MutableList<UByte>, offset: Int, oppositeEndianEVal: Boolean = false): CopyAsciiResult<Int, Pair<UShort, Int>> {
+internal fun <E> copyUnalignedBasicLatinToAsciiAlu(src: UnalignedU16Slice, dst: MutableList<UByte>, offset: Int, oppositeEndianEVal: Boolean = false): CopyAsciiResult<Int, Pair<UShort, Int>> {
     val len = min(src.len(), dst.size)
     var i = 0
     while (true) {
@@ -221,16 +221,16 @@ internal fun <E : Endian> copyUnalignedBasicLatinToAsciiAlu(src: UnalignedU16Sli
     }
 }
 
-internal fun <E : Endian> swapIfOppositeEndian(unit: UShort, oppositeEndianEVal: Boolean = false): UShort =
+internal fun <E> swapIfOppositeEndian(unit: UShort, oppositeEndianEVal: Boolean = false): UShort =
     if (oppositeEndianEVal) {
         unit.swapBytes()
     } else {
         unit
     }
 
-internal fun <E : Endian> copyUnalignedBasicLatinToAscii(src: UnalignedU16Slice, dst: MutableList<UByte>, oppositeEndianEVal: Boolean = false): CopyAsciiResult<Int, Pair<UShort, Int>> = copyUnalignedBasicLatinToAsciiAlu<E>(src, dst, 0, oppositeEndianEVal)
+internal fun <E> copyUnalignedBasicLatinToAscii(src: UnalignedU16Slice, dst: MutableList<UByte>, oppositeEndianEVal: Boolean = false): CopyAsciiResult<Int, Pair<UShort, Int>> = copyUnalignedBasicLatinToAsciiAlu<E>(src, dst, 0, oppositeEndianEVal)
 
-internal fun <E : Endian> convertUnalignedUtf16ToUtf8(src: UnalignedU16Slice, dst: MutableList<UByte>, oppositeEndianEVal: Boolean = false): Triple<Int, Int, Boolean> {
+internal fun <E> convertUnalignedUtf16ToUtf8(src: UnalignedU16Slice, dst: MutableList<UByte>, oppositeEndianEVal: Boolean = false): Triple<Int, Int, Boolean> {
     if (dst.size < 4) {
         return Triple(0, 0, false)
     }
@@ -622,7 +622,7 @@ public open class Utf16Destination(
         this.pos += written
     }
 
-    public open fun <E : Endian> copyUtf16From(source: ByteSource, oppositeEndianEVal: Boolean = false): Pair<Int, Int>? {
+    public open fun <E> copyUtf16From(source: ByteSource, oppositeEndianEVal: Boolean = false): Pair<Int, Int>? {
         val srcRemaining = ((source.slice).subList(source.pos, (source.slice).size))
         val dstRemaining = this.slice.subList(this.pos, this.slice.size)
         val srcUnaligned = UnalignedU16Slice.new(srcRemaining.asPtr(), min(srcRemaining.size / 2, dstRemaining.size))
@@ -931,7 +931,7 @@ public open class Utf8Destination(
         this.pos += validLen
     }
 
-    public open fun <E : Endian> copyUtf16From(source: ByteSource, oppositeEndianEVal: Boolean = false): Pair<Int, Int>? {
+    public open fun <E> copyUtf16From(source: ByteSource, oppositeEndianEVal: Boolean = false): Pair<Int, Int>? {
         val srcRemaining = ((source.slice).subList(source.pos, (source.slice).size))
         val dstRemaining = this.slice.subList(this.pos, this.slice.size)
         val srcUnaligned = UnalignedU16Slice.new(srcRemaining.asPtr(), srcRemaining.size / 2)
@@ -1068,10 +1068,10 @@ public open class Utf16Source(
                         this.pos += 1
                         // commit to reading `nonAscii`
                         val unit = nonAscii
-                        val unitMinusSurrogateStart = unit.wrappingSub(0xD800)
-                        if (unitMinusSurrogateStart > (0xDFFF - 0xD800)) {
+                        val unitMinusSurrogateStart = unit.wrappingSub(0xD800u.toUShort())
+                        if (unitMinusSurrogateStart > (0xDFFFu.toUShort() - 0xD800u.toUShort())) {
                             NonAscii.BmpExclAscii(unit)
-                        } else if (unitMinusSurrogateStart <= (0xDBFF - 0xD800)) {
+                        } else if (unitMinusSurrogateStart <= (0xDBFFu.toUShort() - 0xD800u.toUShort())) {
                             // high surrogate
                             if (this.pos < this.slice.size) {
                                 val second = this.slice[this.pos]
@@ -1079,7 +1079,7 @@ public open class Utf16Source(
                                 if (secondMinusLowSurrogateStart <= (0xDFFFu.toUShort() - 0xDC00u.toUShort())) {
                                     // The next code unit is a low surrogate. Advance position.
                                     this.pos += 1
-                                    NonAscii.Astral(fromU32Unchecked((UInt.from(unit) shl 10) + second.toUInt() - (((0xD800u shl 10) - 0x10000u) + 0xDC00u)))
+                                    NonAscii.Astral(fromU32Unchecked((unit.toUInt() shl 10) + second.toUInt() - (((0xD800u shl 10) - 0x10000u) + 0xDC00u)))
                                 } else {
                                     // The next code unit is not a low surrogate. Don't advance
                                     // position and treat the high surrogate as unpaired.
@@ -1128,10 +1128,10 @@ public open class Utf16Source(
                         this.pos += 1
                         // commit to reading `nonAscii`
                         val unit = nonAscii
-                        val unitMinusSurrogateStart = unit.wrappingSub(0xD800)
-                        if (unitMinusSurrogateStart > (0xDFFF - 0xD800)) {
+                        val unitMinusSurrogateStart = unit.wrappingSub(0xD800u.toUShort())
+                        if (unitMinusSurrogateStart > (0xDFFFu.toUShort() - 0xD800u.toUShort())) {
                             NonAscii.BmpExclAscii(unit)
-                        } else if (unitMinusSurrogateStart <= (0xDBFF - 0xD800)) {
+                        } else if (unitMinusSurrogateStart <= (0xDBFFu.toUShort() - 0xD800u.toUShort())) {
                             // high surrogate
                             if (this.pos == this.slice.size) {
                                 // Unpaired surrogate at the end of the buffer.
@@ -1142,7 +1142,7 @@ public open class Utf16Source(
                                 if (secondMinusLowSurrogateStart <= (0xDFFFu.toUShort() - 0xDC00u.toUShort())) {
                                     // The next code unit is a low surrogate. Advance position.
                                     this.pos += 1
-                                    NonAscii.Astral(fromU32Unchecked((UInt.from(unit) shl 10) + second.toUInt() - (((0xD800u shl 10) - 0x10000u) + 0xDC00u)))
+                                    NonAscii.Astral(fromU32Unchecked((unit.toUInt() shl 10) + second.toUInt() - (((0xD800u shl 10) - 0x10000u) + 0xDC00u)))
                                 } else {
                                     // The next code unit is not a low surrogate. Don't advance
                                     // position and treat the high surrogate as unpaired.
@@ -1290,16 +1290,16 @@ public open class Utf8Source(
                     dest.pos += consumed
                     // We don't need to check space in destination, because
                     // `asciiToAscii()` already did.
-                    if (nonAscii < 0xE0) {
-                        val point = (((UShort.from(nonAscii) and 0x1Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort())
+                    if (nonAscii < 0xE0u.toUByte()) {
+                        val point = (((nonAscii.toUShort() and 0x1Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort())
                         this.pos += 2
                         NonAscii.BmpExclAscii(point)
-                    } else if (nonAscii < 0xF0) {
-                        val point1 = (((UShort.from(nonAscii) and 0xFu.toUShort()).toUInt() shl 12).toUShort()) or (((this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 2].toUShort() and 0x3Fu.toUShort())
+                    } else if (nonAscii < 0xF0u.toUByte()) {
+                        val point1 = (((nonAscii.toUShort() and 0xFu.toUShort()).toUInt() shl 12).toUShort()) or (((this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 2].toUShort() and 0x3Fu.toUShort())
                         this.pos += 3
                         NonAscii.BmpExclAscii(point1)
                     } else {
-                        val point2 = ((UInt.from(nonAscii) and 0x7u) shl 18) or ((this.slice[this.pos + 1].toUInt() and 0x3Fu) shl 12) or ((this.slice[this.pos + 2].toUInt() and 0x3Fu) shl 6) or (this.slice[this.pos + 3].toUInt() and 0x3Fu)
+                        val point2 = ((nonAscii.toUInt() and 0x7u) shl 18) or ((this.slice[this.pos + 1].toUInt() and 0x3Fu) shl 12) or ((this.slice[this.pos + 2].toUInt() and 0x3Fu) shl 6) or (this.slice[this.pos + 3].toUInt() and 0x3Fu)
                         this.pos += 4
                         NonAscii.Astral(fromU32Unchecked(point2))
                     }
@@ -1332,16 +1332,16 @@ public open class Utf8Source(
                     this.pos += consumed
                     dest.pos += consumed
                     if (dest.pos + 1 < dstLen) {
-                        if (nonAscii < 0xE0) {
-                            val point = (((UShort.from(nonAscii) and 0x1Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort())
+                        if (nonAscii < 0xE0u.toUByte()) {
+                            val point = (((nonAscii.toUShort() and 0x1Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort())
                             this.pos += 2
                             NonAscii.BmpExclAscii(point)
-                        } else if (nonAscii < 0xF0) {
-                            val point1 = (((UShort.from(nonAscii) and 0xFu.toUShort()).toUInt() shl 12).toUShort()) or (((this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 2].toUShort() and 0x3Fu.toUShort())
+                        } else if (nonAscii < 0xF0u.toUByte()) {
+                            val point1 = (((nonAscii.toUShort() and 0xFu.toUShort()).toUInt() shl 12).toUShort()) or (((this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 2].toUShort() and 0x3Fu.toUShort())
                             this.pos += 3
                             NonAscii.BmpExclAscii(point1)
                         } else {
-                            val point2 = ((UInt.from(nonAscii) and 0x7u) shl 18) or ((this.slice[this.pos + 1].toUInt() and 0x3Fu) shl 12) or ((this.slice[this.pos + 2].toUInt() and 0x3Fu) shl 6) or (this.slice[this.pos + 3].toUInt() and 0x3Fu)
+                            val point2 = ((nonAscii.toUInt() and 0x7u) shl 18) or ((this.slice[this.pos + 1].toUInt() and 0x3Fu) shl 12) or ((this.slice[this.pos + 2].toUInt() and 0x3Fu) shl 6) or (this.slice[this.pos + 3].toUInt() and 0x3Fu)
                             this.pos += 4
                             NonAscii.Astral(fromU32Unchecked(point2))
                         }
@@ -1377,16 +1377,16 @@ public open class Utf8Source(
                     this.pos += consumed
                     dest.pos += consumed
                     if (dest.pos + 3 < dstLen) {
-                        if (nonAscii < 0xE0) {
-                            val point = (((UShort.from(nonAscii) and 0x1Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort())
+                        if (nonAscii < 0xE0u.toUByte()) {
+                            val point = (((nonAscii.toUShort() and 0x1Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort())
                             this.pos += 2
                             NonAscii.BmpExclAscii(point)
-                        } else if (nonAscii < 0xF0) {
-                            val point1 = (((UShort.from(nonAscii) and 0xFu.toUShort()).toUInt() shl 12).toUShort()) or (((this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 2].toUShort() and 0x3Fu.toUShort())
+                        } else if (nonAscii < 0xF0u.toUByte()) {
+                            val point1 = (((nonAscii.toUShort() and 0xFu.toUShort()).toUInt() shl 12).toUShort()) or (((this.slice[this.pos + 1].toUShort() and 0x3Fu.toUShort()).toUInt() shl 6).toUShort()) or (this.slice[this.pos + 2].toUShort() and 0x3Fu.toUShort())
                             this.pos += 3
                             NonAscii.BmpExclAscii(point1)
                         } else {
-                            val point2 = ((UInt.from(nonAscii) and 0x7u) shl 18) or ((this.slice[this.pos + 1].toUInt() and 0x3Fu) shl 12) or ((this.slice[this.pos + 2].toUInt() and 0x3Fu) shl 6) or (this.slice[this.pos + 3].toUInt() and 0x3Fu)
+                            val point2 = ((nonAscii.toUInt() and 0x7u) shl 18) or ((this.slice[this.pos + 1].toUInt() and 0x3Fu) shl 12) or ((this.slice[this.pos + 2].toUInt() and 0x3Fu) shl 6) or (this.slice[this.pos + 3].toUInt() and 0x3Fu)
                             this.pos += 4
                             NonAscii.Astral(fromU32Unchecked(point2))
                         }
