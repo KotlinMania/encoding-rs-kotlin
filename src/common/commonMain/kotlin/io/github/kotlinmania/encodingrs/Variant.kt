@@ -196,16 +196,60 @@ internal sealed class VariantDecoder {
             is UserDefined -> decoder.decodeToUtf8Raw(src, dst, last)
             is Utf16Be -> decoder.decodeToUtf8Raw(src, dst, last)
             is Utf16Le -> decoder.decodeToUtf8Raw(src, dst, last)
-            else -> {
-                val tempDst = CharArray(dst.size)
-                val (result, read, written) = decodeToUtf16Raw(src, tempDst, last)
-                val (u16Read, u8Written) = Mem.convertUtf16ToUtf8Partial(tempDst.copyOfRange(0, written), dst)
-                if (u16Read < written) {
-                    Triple(DecoderResult.OutputFull, read, u8Written)
-                } else {
-                    Triple(result, read, u8Written)
-                }
-            }
+            is Big5 ->
+                decodeToUtf8ViaUtf16(
+                    decoder::decodeToUtf16Raw,
+                    decoder::snapshotState,
+                    decoder::restoreState,
+                    src,
+                    dst,
+                    last,
+                )
+            is EucJp ->
+                decodeToUtf8ViaUtf16(
+                    decoder::decodeToUtf16Raw,
+                    decoder::snapshotState,
+                    decoder::restoreState,
+                    src,
+                    dst,
+                    last,
+                )
+            is EucKr ->
+                decodeToUtf8ViaUtf16(
+                    decoder::decodeToUtf16Raw,
+                    decoder::snapshotState,
+                    decoder::restoreState,
+                    src,
+                    dst,
+                    last,
+                )
+            is Gb18030 ->
+                decodeToUtf8ViaUtf16(
+                    decoder::decodeToUtf16Raw,
+                    decoder::snapshotState,
+                    decoder::restoreState,
+                    src,
+                    dst,
+                    last,
+                )
+            is Iso2022Jp ->
+                decodeToUtf8ViaUtf16(
+                    decoder::decodeToUtf16Raw,
+                    decoder::snapshotState,
+                    decoder::restoreState,
+                    src,
+                    dst,
+                    last,
+                )
+            is ShiftJis ->
+                decodeToUtf8ViaUtf16(
+                    decoder::decodeToUtf16Raw,
+                    decoder::snapshotState,
+                    decoder::restoreState,
+                    src,
+                    dst,
+                    last,
+                )
         }
 
     fun latin1ByteCompatibleUpTo(buffer: ByteArray): Int? =
@@ -343,7 +387,8 @@ internal sealed class VariantEncoder {
             Replacement -> {
                 var s = 0
                 var d = 0
-                while (s < src.size && d < dst.size) {
+                while (s < src.size) {
+                    if (d >= dst.size) return Triple(EncoderResult.OutputFull, s, d)
                     dst[d++] = src[s++].code.toByte()
                 }
                 Triple(EncoderResult.InputEmpty, s, d)

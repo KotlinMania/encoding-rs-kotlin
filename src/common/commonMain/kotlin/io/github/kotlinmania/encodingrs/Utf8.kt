@@ -498,17 +498,17 @@ class Utf8Decoder {
 
     public fun inNeutralState(): Boolean = bytesNeeded == 0
 
-    private fun extraFromState(byteLength: Int): Int =
-        byteLength + (if (bytesNeeded == 0) 0 else bytesSeen + 1)
+    private fun extraFromState(byteLength: Int): Int? =
+        if (bytesNeeded == 0) byteLength else checkedAdd(byteLength, bytesSeen + 1)
 
     public fun maxUtf16BufferLength(byteLength: Int): Int? =
-        1 + extraFromState(byteLength)
+        checkedAdd(1, extraFromState(byteLength))
 
     public fun maxUtf8BufferLengthWithoutReplacement(byteLength: Int): Int? =
-        3 + extraFromState(byteLength)
+        checkedAdd(3, extraFromState(byteLength))
 
     public fun maxUtf8BufferLength(byteLength: Int): Int? =
-        3 + 3 * extraFromState(byteLength)
+        checkedAdd(3, checkedMul(3, extraFromState(byteLength)))
 
     public fun decodeToUtf16Raw(
         src: ByteArray,
@@ -575,6 +575,13 @@ class Utf8Decoder {
                 return Triple(DecoderResult.Malformed(badBytes, 0u), srcPos - 1, dstPos)
             }
 
+            if (bytesSeen + 1 == bytesNeeded) {
+                val neededOut = if (bytesNeeded == 3) 2 else 1
+                if (dstPos + neededOut > dst.size) {
+                    return Triple(DecoderResult.OutputFull, srcPos - 1, dstPos)
+                }
+            }
+
             lowerBoundary = 0x80
             upperBoundary = 0xBF
             codePoint = (codePoint shl 6) or (b and 0x3F)
@@ -585,15 +592,9 @@ class Utf8Decoder {
             }
 
             if (bytesNeeded == 3) {
-                if (dstPos + 2 > dst.size) {
-                    return Triple(DecoderResult.OutputFull, srcPos - 4, dstPos)
-                }
                 dst[dstPos++] = (0xD7C0 + (codePoint shr 10)).toChar()
                 dst[dstPos++] = (0xDC00 + (codePoint and 0x3FF)).toChar()
             } else {
-                if (dstPos >= dst.size) {
-                    return Triple(DecoderResult.OutputFull, srcPos - (bytesNeeded + 1), dstPos)
-                }
                 dst[dstPos++] = codePoint.toChar()
             }
 
@@ -607,6 +608,8 @@ class Utf8Decoder {
             codePoint = 0
             bytesNeeded = 0
             bytesSeen = 0
+            lowerBoundary = 0x80
+            upperBoundary = 0xBF
             return Triple(DecoderResult.Malformed(badBytes, 0u), srcPos, dstPos)
         }
 
@@ -617,7 +620,112 @@ class Utf8Decoder {
         src: ByteArray,
         dst: ByteArray,
         last: Boolean = false,
-    ): Triple<DecoderResult, Int, Int> = decodeToUtf8ViaUtf16(::decodeToUtf16Raw, src, dst, last)
+    ): Triple<DecoderResult, Int, Int> {
+        var srcPos = 0
+        var dstPos = 0
+
+        while (srcPos < src.size) {
+            val b = src[srcPos++].toInt() and 0xFF
+            if (bytesNeeded == 0) {
+                if (b < 0x80) {
+                    if (dstPos >= dst.size) {
+                        return Triple(DecoderResult.OutputFull, srcPos - 1, dstPos)
+                    }
+                    dst[dstPos++] = b.toByte()
+                    continue
+                }
+                if (b < 0xC2) {
+                    return Triple(DecoderResult.Malformed(1u, 0u), srcPos, dstPos)
+                }
+                if (b < 0xE0) {
+                    bytesNeeded = 1
+                    codePoint = b and 0x1F
+                    continue
+                }
+                if (b < 0xF0) {
+                    if (b == 0xE0) {
+                        lowerBoundary = 0xA0
+                    } else if (b == 0xED) {
+                        upperBoundary = 0x9F
+                    }
+                    bytesNeeded = 2
+                    codePoint = b and 0xF
+                    continue
+                }
+                if (b < 0xF5) {
+                    if (b == 0xF0) {
+                        lowerBoundary = 0x90
+                    } else if (b == 0xF4) {
+                        upperBoundary = 0x8F
+                    }
+                    bytesNeeded = 3
+                    codePoint = b and 0x7
+                    continue
+                }
+                return Triple(DecoderResult.Malformed(1u, 0u), srcPos, dstPos)
+            }
+
+            if (b !in lowerBoundary..upperBoundary) {
+                val badBytes = (bytesSeen + 1).toUByte()
+                codePoint = 0
+                bytesNeeded = 0
+                bytesSeen = 0
+                lowerBoundary = 0x80
+                upperBoundary = 0xBF
+                return Triple(DecoderResult.Malformed(badBytes, 0u), srcPos - 1, dstPos)
+            }
+
+            if (bytesSeen + 1 == bytesNeeded) {
+                val neededOut = bytesNeeded + 1
+                if (dstPos + neededOut > dst.size) {
+                    return Triple(DecoderResult.OutputFull, srcPos - 1, dstPos)
+                }
+            }
+
+            lowerBoundary = 0x80
+            upperBoundary = 0xBF
+            codePoint = (codePoint shl 6) or (b and 0x3F)
+            bytesSeen++
+
+            if (bytesSeen != bytesNeeded) {
+                continue
+            }
+
+            when (bytesNeeded) {
+                1 -> {
+                    dst[dstPos++] = (0xC0 or (codePoint shr 6)).toByte()
+                    dst[dstPos++] = (0x80 or (codePoint and 0x3F)).toByte()
+                }
+                2 -> {
+                    dst[dstPos++] = (0xE0 or (codePoint shr 12)).toByte()
+                    dst[dstPos++] = (0x80 or ((codePoint shr 6) and 0x3F)).toByte()
+                    dst[dstPos++] = (0x80 or (codePoint and 0x3F)).toByte()
+                }
+                else -> {
+                    dst[dstPos++] = (0xF0 or (codePoint shr 18)).toByte()
+                    dst[dstPos++] = (0x80 or ((codePoint shr 12) and 0x3F)).toByte()
+                    dst[dstPos++] = (0x80 or ((codePoint shr 6) and 0x3F)).toByte()
+                    dst[dstPos++] = (0x80 or (codePoint and 0x3F)).toByte()
+                }
+            }
+
+            codePoint = 0
+            bytesNeeded = 0
+            bytesSeen = 0
+        }
+
+        if (last && bytesNeeded != 0) {
+            val badBytes = (bytesSeen + 1).toUByte()
+            codePoint = 0
+            bytesNeeded = 0
+            bytesSeen = 0
+            lowerBoundary = 0x80
+            upperBoundary = 0xBF
+            return Triple(DecoderResult.Malformed(badBytes, 0u), srcPos, dstPos)
+        }
+
+        return Triple(DecoderResult.InputEmpty, srcPos, dstPos)
+    }
 
     public companion object {
         public fun new(): Utf8Decoder = Utf8Decoder()

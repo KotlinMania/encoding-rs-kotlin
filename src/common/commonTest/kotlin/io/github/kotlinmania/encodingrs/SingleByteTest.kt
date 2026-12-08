@@ -10,26 +10,23 @@ class SingleByteTest {
 
     private fun decodeSingleByte(encoding: Encoding, data: CharArray) {
         val withReplacement = CharArray(128)
+        var hasUnmapped = false
         for (i in 0 until 128) {
             val codePoint = data[i]
             if (codePoint == '\u0000') {
                 withReplacement[i] = '\uFFFD'
+                hasUnmapped = true
             } else {
                 withReplacement[i] = codePoint
             }
         }
         val decoder = encoding.newDecoderWithoutBomHandling()
         val dst = CharArray(128)
-        val (res, read, written) = decoder.decodeToUtf16Raw(HIGH_BYTES, dst, true)
-        for (i in 0 until 128) {
-            if (data[i] == '\u0000') {
-                // Malformed sequence encountered
-                return
-            }
-        }
-        assertEquals(DecoderResult.InputEmpty, res)
-        assertEquals(128, read)
-        assertEquals(128, written)
+        val outcome = decoder.decodeToUtf16(HIGH_BYTES, dst, true)
+        assertEquals(CoderResult.InputEmpty, outcome.result)
+        assertEquals(128, outcome.read)
+        assertEquals(128, outcome.written)
+        assertEquals(hasUnmapped, outcome.hadErrors)
         assertEquals(withReplacement.concatToString(), dst.concatToString())
     }
 
@@ -44,16 +41,12 @@ class SingleByteTest {
             }
         }
         val encoder = encoding.newEncoder()
-        val dst = ByteArray(128)
-        val (res, read, written) = encoder.encodeFromUtf16Raw(data, dst, true)
-        for (i in 0 until 128) {
-            if (data[i] == '\u0000') {
-                return
-            }
-        }
-        assertEquals(EncoderResult.InputEmpty, res)
-        assertEquals(128, read)
-        assertEquals(128, written)
+        val dst = ByteArray(encoder.maxBufferLengthFromUtf16IfNoUnmappables(128)!!)
+        val outcome = encoder.encodeFromUtf16(data, dst, true)
+        assertEquals(CoderResult.InputEmpty, outcome.result)
+        assertEquals(128, outcome.read)
+        assertEquals(128, outcome.written)
+        assertEquals(false, outcome.hadErrors)
         for (i in 0 until 128) {
             assertEquals(withZeros[i], dst[i])
         }

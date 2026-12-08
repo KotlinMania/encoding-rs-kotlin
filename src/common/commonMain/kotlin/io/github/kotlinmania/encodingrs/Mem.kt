@@ -186,7 +186,9 @@ public object Mem {
                 if (i + 2 >= buffer.size) return true
                 val b2 = buffer[i + 1].toInt() and 0xFF
                 val b3 = buffer[i + 2].toInt() and 0xFF
-                if (b2 !in 0x80..0xBF || b3 !in 0x80..0xBF) return true
+                val b2Low = if (b == 0xE0) 0xA0 else 0x80
+                val b2High = if (b == 0xED) 0x9F else 0xBF
+                if (b2 !in b2Low..b2High || b3 !in 0x80..0xBF) return true
                 val cp = ((b and 0x0F) shl 12) or ((b2 and 0x3F) shl 6) or (b3 and 0x3F)
                 if (isCharBidi(cp)) return true
                 i += 3
@@ -197,7 +199,9 @@ public object Mem {
                 val b2 = buffer[i + 1].toInt() and 0xFF
                 val b3 = buffer[i + 2].toInt() and 0xFF
                 val b4 = buffer[i + 3].toInt() and 0xFF
-                if (b2 !in 0x80..0xBF || b3 !in 0x80..0xBF || b4 !in 0x80..0xBF) return true
+                val b2Low = if (b == 0xF0) 0x90 else 0x80
+                val b2High = if (b == 0xF4) 0x8F else 0xBF
+                if (b2 !in b2Low..b2High || b3 !in 0x80..0xBF || b4 !in 0x80..0xBF) return true
                 val cp =
                     ((b and 0x07) shl 18) or
                         ((b2 and 0x3F) shl 12) or

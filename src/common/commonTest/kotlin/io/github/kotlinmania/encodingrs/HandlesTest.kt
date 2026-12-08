@@ -91,6 +91,7 @@ class HandlesTest {
         assertTrue(result is CopyAsciiResult.GoOn)
         val (nonAscii, _) = result.value
         assertTrue(nonAscii is NonAscii.Astral)
+        assertEquals(0x1F4A9, nonAscii.astral)
         assertEquals("Hello", dstBytes.copyOfRange(0, 5).decodeToString())
     }
 }

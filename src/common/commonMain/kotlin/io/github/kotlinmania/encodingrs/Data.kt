@@ -352,7 +352,7 @@ public object Data {
             0x00CE.toChar(),
             0x00CF.toChar(),
             0x0000.toChar(),
-            0x01D1.toChar(),
+            0x00D1.toChar(),
             0x00D2.toChar(),
             0x00D3.toChar(),
             0x00D4.toChar(),
@@ -994,14 +994,6 @@ public object Data {
             0x00BC.toChar(),
             0x00BD.toChar(),
             0x00BE.toChar(),
-            0x0000.toChar(),
-            0x0000.toChar(),
-            0x0000.toChar(),
-            0x0000.toChar(),
-            0x0000.toChar(),
-            0x0000.toChar(),
-            0x0000.toChar(),
-            0x0000.toChar(),
             0x0000.toChar(),
             0x0000.toChar(),
             0x0000.toChar(),
@@ -3596,62 +3588,161 @@ internal fun CharArray.binarySearch(element: Char, fromIndex: Int = 0, toIndex: 
     return -(low + 1)
 }
 
-internal fun decodeToUtf8ViaUtf16(
+private fun encodeCharToUtf8(
+    c: Char,
+    dst: ByteArray,
+    dstWritten: Int,
+): Int {
+    val code = c.code
+    var pos = dstWritten
+    if (code < 0x80) {
+        dst[pos++] = code.toByte()
+    } else if (code <= 0x07FF) {
+        dst[pos++] = (0xC0 or (code shr 6)).toByte()
+        dst[pos++] = (0x80 or (code and 0x3F)).toByte()
+    } else {
+        dst[pos++] = (0xE0 or (code shr 12)).toByte()
+        dst[pos++] = (0x80 or ((code shr 6) and 0x3F)).toByte()
+        dst[pos++] = (0x80 or (code and 0x3F)).toByte()
+    }
+    return pos
+}
+
+private fun encodeAstralToUtf8(
+    high: Char,
+    low: Char,
+    dst: ByteArray,
+    dstWritten: Int,
+): Int {
+    val cp = 0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
+    var pos = dstWritten
+    dst[pos++] = (0xF0 or (cp shr 18)).toByte()
+    dst[pos++] = (0x80 or ((cp shr 12) and 0x3F)).toByte()
+    dst[pos++] = (0x80 or ((cp shr 6) and 0x3F)).toByte()
+    dst[pos++] = (0x80 or (cp and 0x3F)).toByte()
+    return pos
+}
+
+internal fun <S> decodeToUtf8ViaUtf16(
     decodeUtf16: (src: ByteArray, dst: CharArray, last: Boolean) -> Triple<DecoderResult, Int, Int>,
+    snapshot: () -> S,
+    restore: (S) -> Unit,
     src: ByteArray,
     dst: ByteArray,
     last: Boolean,
 ): Triple<DecoderResult, Int, Int> {
     var srcRead = 0
     var dstWritten = 0
-    val charBuf = CharArray(128)
+    val singleBuf = CharArray(1)
+    val lowBuf = CharArray(1)
+
     while (srcRead < src.size || (last && srcRead == src.size)) {
-        val srcSlice = src.copyOfRange(srcRead, src.size)
-        val (res, read, writtenChars) = decodeUtf16(srcSlice, charBuf, last)
-        var cIdx = 0
-        while (cIdx < writtenChars) {
-            val c = charBuf[cIdx]
-            val code = c.code
-            if (code < 0x80) {
-                if (dstWritten >= dst.size) {
-                    return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
+        val rem = dst.size - dstWritten
+        val srcSlice = if (srcRead == 0) src else src.copyOfRange(srcRead, src.size)
+
+        if (rem >= 7) {
+            val safeChars = minOf(128, (rem - 1) / 3)
+            val charBuf = CharArray(safeChars)
+            val (res, read, writtenChars) = decodeUtf16(srcSlice, charBuf, last)
+            var extraRead = 0
+            var finalRes = res
+            var cIdx = 0
+            while (cIdx < writtenChars) {
+                val c = charBuf[cIdx]
+                if (c.isHighSurrogate()) {
+                    if (cIdx + 1 < writtenChars && charBuf[cIdx + 1].isLowSurrogate()) {
+                        dstWritten = encodeAstralToUtf8(c, charBuf[cIdx + 1], dst, dstWritten)
+                        cIdx += 2
+                    } else {
+                        val afterFirst = src.copyOfRange(srcRead + read, src.size)
+                        val (res2, read2, written2) = decodeUtf16(afterFirst, lowBuf, last)
+                        if (written2 == 1 && lowBuf[0].isLowSurrogate()) {
+                            dstWritten = encodeAstralToUtf8(c, lowBuf[0], dst, dstWritten)
+                            extraRead += read2
+                            if (res2 is DecoderResult.Malformed) {
+                                finalRes = res2
+                            }
+                        } else {
+                            dstWritten = encodeCharToUtf8(c, dst, dstWritten)
+                        }
+                        cIdx++
+                    }
+                } else {
+                    dstWritten = encodeCharToUtf8(c, dst, dstWritten)
+                    cIdx++
                 }
-                dst[dstWritten++] = code.toByte()
-                cIdx++
-            } else if (code <= 0x07FF) {
-                if (dstWritten + 2 > dst.size) {
-                    return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
-                }
-                dst[dstWritten++] = (0xC0 or (code shr 6)).toByte()
-                dst[dstWritten++] = (0x80 or (code and 0x3F)).toByte()
-                cIdx++
-            } else if (c.isHighSurrogate() && cIdx + 1 < writtenChars && charBuf[cIdx + 1].isLowSurrogate()) {
-                val low = charBuf[cIdx + 1]
-                val cp = 0x10000 + ((code - 0xD800) shl 10) + (low.code - 0xDC00)
-                if (dstWritten + 4 > dst.size) {
-                    return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
-                }
-                dst[dstWritten++] = (0xF0 or (cp shr 18)).toByte()
-                dst[dstWritten++] = (0x80 or ((cp shr 12) and 0x3F)).toByte()
-                dst[dstWritten++] = (0x80 or ((cp shr 6) and 0x3F)).toByte()
-                dst[dstWritten++] = (0x80 or (cp and 0x3F)).toByte()
-                cIdx += 2
-            } else {
-                if (dstWritten + 3 > dst.size) {
-                    return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
-                }
-                dst[dstWritten++] = (0xE0 or (code shr 12)).toByte()
-                dst[dstWritten++] = (0x80 or ((code shr 6) and 0x3F)).toByte()
-                dst[dstWritten++] = (0x80 or (code and 0x3F)).toByte()
-                cIdx++
             }
-        }
-        srcRead += read
-        if (res is DecoderResult.Malformed || res is DecoderResult.OutputFull) {
-            return Triple(res, srcRead, dstWritten)
-        }
-        if (read == 0 && writtenChars == 0) {
-            break
+            srcRead += read + extraRead
+            if (finalRes is DecoderResult.Malformed) {
+                return Triple(finalRes, srcRead, dstWritten)
+            }
+            if (finalRes is DecoderResult.InputEmpty && srcRead == src.size) {
+                return Triple(DecoderResult.InputEmpty, srcRead, dstWritten)
+            }
+            if (read + extraRead == 0 && writtenChars == 0) {
+                if (finalRes is DecoderResult.OutputFull) {
+                    return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
+                }
+                break
+            }
+        } else {
+            val saved = snapshot()
+            val (res, read, writtenChars) = decodeUtf16(srcSlice, singleBuf, last)
+            if (writtenChars == 0) {
+                srcRead += read
+                if (res is DecoderResult.Malformed || res is DecoderResult.OutputFull) {
+                    return Triple(res, srcRead, dstWritten)
+                }
+                if (read == 0) {
+                    break
+                }
+                continue
+            }
+            val c = singleBuf[0]
+            if (c.isHighSurrogate()) {
+                val afterFirst = src.copyOfRange(srcRead + read, src.size)
+                val (res2, read2, written2) = decodeUtf16(afterFirst, lowBuf, last)
+                if (written2 == 1 && lowBuf[0].isLowSurrogate()) {
+                    if (dstWritten + 4 > dst.size) {
+                        restore(saved)
+                        return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
+                    }
+                    dstWritten = encodeAstralToUtf8(c, lowBuf[0], dst, dstWritten)
+                    srcRead += read + read2
+                    if (res2 is DecoderResult.Malformed) {
+                        return Triple(res2, srcRead, dstWritten)
+                    }
+                } else {
+                    if (dstWritten + 3 > dst.size) {
+                        restore(saved)
+                        return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
+                    }
+                    dstWritten = encodeCharToUtf8(c, dst, dstWritten)
+                    srcRead += read
+                    if (res is DecoderResult.Malformed) {
+                        return Triple(res, srcRead, dstWritten)
+                    }
+                }
+            } else {
+                val needed =
+                    when {
+                        c.code < 0x80 -> 1
+                        c.code <= 0x07FF -> 2
+                        else -> 3
+                    }
+                if (dstWritten + needed > dst.size) {
+                    restore(saved)
+                    return Triple(DecoderResult.OutputFull, srcRead, dstWritten)
+                }
+                dstWritten = encodeCharToUtf8(c, dst, dstWritten)
+                srcRead += read
+                if (res is DecoderResult.Malformed) {
+                    return Triple(res, srcRead, dstWritten)
+                }
+            }
+            if (res is DecoderResult.InputEmpty && srcRead == src.size) {
+                return Triple(DecoderResult.InputEmpty, srcRead, dstWritten)
+            }
         }
     }
     return Triple(DecoderResult.InputEmpty, srcRead, dstWritten)
@@ -3694,30 +3785,75 @@ public typealias SingleByteData = Data
 /**
  * Encodes CP949 hangul code points.
  */
-public fun cp949HangulEncode(bmpMinusStart: Int): Pair<Byte, Byte> =
-    Pair(0x81.toByte(), 0x41.toByte())
+public fun cp949HangulEncode(bmpMinusStart: Int): Pair<Byte, Byte> {
+    val (lead, trail) = ksx1001EncodeHangul(bmpMinusStart + 0xAC00)
+    return Pair(lead.toByte(), trail.toByte())
+}
 
 /**
- * Encodes KS X 1001 unified hangul code points.
+ * Encodes KS X 1001 unified hangul (hanja) code points.
  */
-public fun ksx1001UnifiedHangulEncode(bmp: Int): Pair<Byte, Byte>? = null
+public fun ksx1001UnifiedHangulEncode(bmp: Int): Pair<Byte, Byte>? {
+    if (bmp !in 0x4E00 until 0x9F9D) {
+        return null
+    }
+    val pair = ksx1001EncodeHanja(bmp) ?: return null
+    return Pair(pair.first.toByte(), pair.second.toByte())
+}
 
 /**
- * Encodes KS X 1001 compatibility hangul code points.
+ * Encodes KS X 1001 compatibility hangul (hanja) code points.
  */
-public fun ksx1001CompatibilityHangulEncode(bmp: Int): Pair<Byte, Byte> =
-    Pair(0x81.toByte(), 0x41.toByte())
+public fun ksx1001CompatibilityHangulEncode(bmp: Int): Pair<Byte, Byte> {
+    val pair =
+        ksx1001EncodeHanja(bmp)
+            ?: error("Invalid KS X 1001 compatibility hanja code point: $bmp")
+    return Pair(pair.first.toByte(), pair.second.toByte())
+}
 
 /**
  * Encodes GBK hanzi code points.
  */
-public fun gbkHanziEncode(bmpMinusStart: Int): Pair<Byte, Byte> =
-    Pair(0x81.toByte(), 0x40.toByte())
+public fun gbkHanziEncode(bmpMinusStart: Int): Pair<Byte, Byte> {
+    val (lead, trail) = encodeGbHanzi(bmpMinusStart + 0x4E00)
+    return Pair(lead.toByte(), trail.toByte())
+}
+
+private fun jis0208NonIbmKanjiShiftJisEncode(bmp: Int): Pair<Byte, Byte>? {
+    val level1 = jis0208Level1KanjiShiftJisEncode(bmp)
+    if (level1 != null) {
+        return Pair(level1.first.toByte(), level1.second.toByte())
+    }
+    val pointer =
+        if (bmp == 0x4EDD) {
+            23
+        } else {
+            val l2 = jis0208Level2AndAdditionalKanjiEncode(bmp) ?: return null
+            4418 + l2
+        }
+    val lead = pointer / 188
+    val leadOffset = if (lead < 0x1F) 0x81 else 0xC1
+    val trail = pointer % 188
+    val trailOffset = if (trail < 0x3F) 0x40 else 0x41
+    return Pair((lead + leadOffset).toByte(), (trail + trailOffset).toByte())
+}
 
 /**
  * Encodes JIS 0208 kanji in Shift-JIS.
  */
-public fun jis0208KanjiShiftJisEncode(bmp: Int): Pair<Byte, Byte>? = null
+public fun jis0208KanjiShiftJisEncode(bmp: Int): Pair<Byte, Byte>? {
+    val nonIbm = jis0208NonIbmKanjiShiftJisEncode(bmp)
+    if (nonIbm != null) {
+        return nonIbm
+    }
+    val pos = position(IBM_KANJI, 0, IBM_KANJI.size, bmp) ?: return null
+    val pointer = 10744 + pos
+    val lead = pointer / 188
+    val leadOffset = if (lead < 0x1F) 0x81 else 0xC1
+    val trail = pointer % 188
+    val trailOffset = if (trail < 0x3F) 0x40 else 0x41
+    return Pair((lead + leadOffset).toByte(), (trail + trailOffset).toByte())
+}
 
 /**
  * Converts Shift-JIS bytes to EUC-JP bytes.
@@ -3744,8 +3880,16 @@ public fun shiftJisToEucJp(tuple: Pair<Byte, Byte>): Pair<Byte, Byte> {
 /**
  * Encodes JIS 0208 kanji in EUC-JP.
  */
-public fun jis0208KanjiEucJpEncode(bmp: Int): Pair<Byte, Byte>? =
-    jis0208KanjiShiftJisEncode(bmp)?.let { shiftJisToEucJp(it) }
+public fun jis0208KanjiEucJpEncode(bmp: Int): Pair<Byte, Byte>? {
+    val nonIbm = jis0208NonIbmKanjiShiftJisEncode(bmp)
+    if (nonIbm != null) {
+        return shiftJisToEucJp(nonIbm)
+    }
+    val pos = position(IBM_KANJI, 0, IBM_KANJI.size, bmp) ?: return null
+    val lead = (pos / 94) + 0xF9
+    val trail = (pos % 94) + 0xA1
+    return Pair(lead.toByte(), trail.toByte())
+}
 
 /**
  * Converts Shift-JIS bytes to ISO-2022-JP bytes.
@@ -3772,5 +3916,13 @@ public fun shiftJisToIso2022Jp(tuple: Pair<Byte, Byte>): Pair<Byte, Byte> {
 /**
  * Encodes JIS 0208 kanji in ISO-2022-JP.
  */
-public fun jis0208KanjiIso2022JpEncode(bmp: Int): Pair<Byte, Byte>? =
-    jis0208KanjiShiftJisEncode(bmp)?.let { shiftJisToIso2022Jp(it) }
+public fun jis0208KanjiIso2022JpEncode(bmp: Int): Pair<Byte, Byte>? {
+    val nonIbm = jis0208NonIbmKanjiShiftJisEncode(bmp)
+    if (nonIbm != null) {
+        return shiftJisToIso2022Jp(nonIbm)
+    }
+    val pos = position(IBM_KANJI, 0, IBM_KANJI.size, bmp) ?: return null
+    val lead = (pos / 94) + (0xF9 - 0x80)
+    val trail = (pos % 94) + 0x21
+    return Pair(lead.toByte(), trail.toByte())
+}

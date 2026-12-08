@@ -36,6 +36,27 @@ class Gb18030Decoder internal constructor(
     private var pendingAscii: Int? = null,
     private var pendingHighSurrogate: Char? = null,
 ) {
+    internal data class Snapshot(
+        val first: Int?,
+        val second: Int?,
+        val third: Int?,
+        val pending: Gb18030Pending,
+        val pendingAscii: Int?,
+        val pendingHighSurrogate: Char?,
+    )
+
+    internal fun snapshotState(): Snapshot =
+        Snapshot(first, second, third, pending, pendingAscii, pendingHighSurrogate)
+
+    internal fun restoreState(state: Snapshot) {
+        first = state.first
+        second = state.second
+        third = state.third
+        pending = state.pending
+        pendingAscii = state.pendingAscii
+        pendingHighSurrogate = state.pendingHighSurrogate
+    }
+
     public fun isNone(): Boolean = inNeutralState()
 
     public fun inNeutralState(): Boolean =
@@ -46,26 +67,23 @@ class Gb18030Decoder internal constructor(
             pendingAscii == null &&
             pendingHighSurrogate == null
 
-    private fun extraFromState(byteLength: Int): Int {
+    private fun extraFromState(byteLength: Int): Int? {
         var extra = pending.count()
         if (first != null) extra++
         if (second != null) extra++
         if (third != null) extra++
         if (pendingAscii != null) extra++
-        return byteLength + extra
+        return checkedAdd(byteLength, extra)
     }
 
     public fun maxUtf16BufferLength(byteLength: Int): Int? =
-        1 + extraFromState(byteLength)
+        checkedAdd(1, extraFromState(byteLength))
 
     public fun maxUtf8BufferLengthWithoutReplacement(byteLength: Int): Int? =
         maxUtf8BufferLength(byteLength)
 
-    public fun maxUtf8BufferLength(byteLength: Int): Int? {
-        val extra = extraFromState(byteLength)
-        if (extra > (Int.MAX_VALUE - 1) / 3) return null
-        return 1 + extra * 3
-    }
+    public fun maxUtf8BufferLength(byteLength: Int): Int? =
+        checkedAdd(1, checkedMul(3, extraFromState(byteLength)))
 
     public fun decodeToUtf16Raw(
         src: ByteArray,
@@ -285,9 +303,6 @@ class Gb18030Decoder internal constructor(
                 val firstMinusOffset = first!! - 0x81
                 val secondMinusOffset = second!! - 0x30
                 val thirdMinusOffset = third!! - 0x81
-                first = null
-                second = null
-                third = null
 
                 val pointer =
                     (firstMinusOffset * (10 * 126 * 10)) +
@@ -299,6 +314,9 @@ class Gb18030Decoder internal constructor(
                     if (dstPos >= dst.size) {
                         return Triple(DecoderResult.OutputFull, srcPos, dstPos)
                     }
+                    first = null
+                    second = null
+                    third = null
                     if (pointer == 7457) {
                         dst[dstPos++] = 0xE7C7.toChar()
                     } else {
@@ -306,12 +324,15 @@ class Gb18030Decoder internal constructor(
                     }
                     srcPos++
                 } else if (pointer in 189_000..1_237_575) {
-                    val astral = pointer - (189_000 - 0x10000)
-                    val high = ((astral - 0x10000) ushr 10) + 0xD800
-                    val low = ((astral - 0x10000) and 0x3FF) + 0xDC00
                     if (dstPos >= dst.size) {
                         return Triple(DecoderResult.OutputFull, srcPos, dstPos)
                     }
+                    first = null
+                    second = null
+                    third = null
+                    val astral = pointer - (189_000 - 0x10000)
+                    val high = ((astral - 0x10000) ushr 10) + 0xD800
+                    val low = ((astral - 0x10000) and 0x3FF) + 0xDC00
                     dst[dstPos++] = high.toChar()
                     if (dstPos < dst.size) {
                         dst[dstPos++] = low.toChar()
@@ -320,6 +341,9 @@ class Gb18030Decoder internal constructor(
                     }
                     srcPos++
                 } else {
+                    first = null
+                    second = null
+                    third = null
                     srcPos++
                     return Triple(DecoderResult.Malformed(4, 0), srcPos, dstPos)
                 }

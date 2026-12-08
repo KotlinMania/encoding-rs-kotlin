@@ -18,6 +18,26 @@ public class Iso2022JpDecoder internal constructor() {
     private var outputFlag: Boolean = false
     private var pendingPrepended: Boolean = false
 
+    private data class Snapshot(
+        val decoderState: Iso2022JpDecoderState,
+        val outputState: Iso2022JpDecoderState,
+        val lead: Int,
+        val outputFlag: Boolean,
+        val pendingPrepended: Boolean,
+    )
+
+    internal fun snapshotState(): Any =
+        Snapshot(decoderState, outputState, lead, outputFlag, pendingPrepended)
+
+    internal fun restoreState(state: Any) {
+        val s = state as Snapshot
+        decoderState = s.decoderState
+        outputState = s.outputState
+        lead = s.lead
+        outputFlag = s.outputFlag
+        pendingPrepended = s.pendingPrepended
+    }
+
     public fun inNeutralState(): Boolean =
         decoderState == Iso2022JpDecoderState.Ascii &&
             outputState == Iso2022JpDecoderState.Ascii &&
@@ -25,14 +45,14 @@ public class Iso2022JpDecoder internal constructor() {
             !outputFlag &&
             !pendingPrepended
 
-    private fun extraToInputFromState(byteLength: Int): Int {
+    private fun extraToInputFromState(byteLength: Int): Int? {
         val leadVal = if (lead == 0 || pendingPrepended) 0 else 1
         val escVal =
             when (decoderState) {
                 Iso2022JpDecoderState.Escape, Iso2022JpDecoderState.EscapeStart -> 1
                 else -> 0
             }
-        return byteLength + leadVal + escVal
+        return checkedAdd(byteLength, leadVal + escVal)
     }
 
     private fun extraToOutputFromState(): Int =
@@ -43,16 +63,13 @@ public class Iso2022JpDecoder internal constructor() {
         }
 
     public fun maxUtf16BufferLength(byteLength: Int): Int? =
-        extraToOutputFromState() + extraToInputFromState(byteLength)
+        checkedAdd(extraToOutputFromState(), extraToInputFromState(byteLength))
 
     public fun maxUtf8BufferLengthWithoutReplacement(byteLength: Int): Int? =
         maxUtf8BufferLength(byteLength)
 
-    public fun maxUtf8BufferLength(byteLength: Int): Int? {
-        val total = extraToOutputFromState() + extraToInputFromState(byteLength)
-        if (total > Int.MAX_VALUE / 3) return null
-        return total * 3
-    }
+    public fun maxUtf8BufferLength(byteLength: Int): Int? =
+        checkedMul(3, maxUtf16BufferLength(byteLength))
 
     public fun decodeToUtf16Raw(
         src: ByteArray,
