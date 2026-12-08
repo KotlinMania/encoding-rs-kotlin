@@ -60,7 +60,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.kotlinmania:encoding-rs-kotlin:0.1.2")
+    implementation("io.github.kotlinmania:encoding-rs-kotlin:0.1.3")
 }
 ```
 
@@ -68,7 +68,7 @@ dependencies {
 
 ```toml
 [versions]
-encoding-rs = "0.1.2"
+encoding-rs = "0.1.3"
 
 [libraries]
 encoding-rs = { module = "io.github.kotlinmania:encoding-rs-kotlin", version.ref = "encoding-rs" }

@@ -9,13 +9,11 @@ import kotlin.test.assertTrue
 
 class EucKrTest {
     private fun decodeEucKr(bytes: ByteArray, expect: String) {
-        val (decoded, _, _) = Encoding.EUC_KR.decode(bytes)
-        assertEquals(expect, decoded)
+        Testing.decode(EUC_KR, bytes, expect)
     }
 
     private fun encodeEucKr(string: String, expect: ByteArray) {
-        val (encoded, _, _) = Encoding.EUC_KR.encode(string)
-        assertContentEquals(expect, encoded)
+        Testing.encode(EUC_KR, string, expect)
     }
 
     @Test

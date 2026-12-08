@@ -371,6 +371,9 @@ public class Iso2022JpEncoder internal constructor() {
         var dstPos = 0
 
         while (srcPos < src.size) {
+            if (dstPos + 3 > dst.size) {
+                return Triple(EncoderResult.OutputFull, srcPos, dstPos)
+            }
             val c = src[srcPos]
             val bmp = c.code
 
@@ -380,13 +383,11 @@ public class Iso2022JpEncoder internal constructor() {
                         return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                     }
                     if (bmp <= 0x7F) {
-                        if (dstPos >= dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         dst[dstPos++] = bmp.toByte()
                         srcPos++
                         continue
                     }
                     if (c == '\u00A5' || c == '\u203E') {
-                        if (dstPos + 3 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         state = Iso2022JpEncoderState.Roman
                         dst[dstPos++] = 0x1B.toByte()
                         dst[dstPos++] = 0x28.toByte()
@@ -411,7 +412,6 @@ public class Iso2022JpEncoder internal constructor() {
                         return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                     }
                     if (isMappedForTwoByteEncode(bmp)) {
-                        if (dstPos + 3 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         state = Iso2022JpEncoderState.Jis0208
                         dst[dstPos++] = 0x1B.toByte()
                         dst[dstPos++] = 0x24.toByte()
@@ -425,7 +425,6 @@ public class Iso2022JpEncoder internal constructor() {
                         return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                     }
                     if (c == '\\' || c == '~') {
-                        if (dstPos + 3 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         state = Iso2022JpEncoderState.Ascii
                         dst[dstPos++] = 0x1B.toByte()
                         dst[dstPos++] = 0x28.toByte()
@@ -433,19 +432,16 @@ public class Iso2022JpEncoder internal constructor() {
                         continue
                     }
                     if (bmp <= 0x7F) {
-                        if (dstPos >= dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         dst[dstPos++] = bmp.toByte()
                         srcPos++
                         continue
                     }
                     if (c == '\u00A5') {
-                        if (dstPos >= dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         dst[dstPos++] = 0x5C.toByte()
                         srcPos++
                         continue
                     }
                     if (c == '\u203E') {
-                        if (dstPos >= dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         dst[dstPos++] = 0x7E.toByte()
                         srcPos++
                         continue
@@ -468,7 +464,6 @@ public class Iso2022JpEncoder internal constructor() {
                         return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                     }
                     if (isMappedForTwoByteEncode(bmp)) {
-                        if (dstPos + 3 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         state = Iso2022JpEncoderState.Jis0208
                         dst[dstPos++] = 0x1B.toByte()
                         dst[dstPos++] = 0x24.toByte()
@@ -479,7 +474,6 @@ public class Iso2022JpEncoder internal constructor() {
                 }
                 Iso2022JpEncoderState.Jis0208 -> {
                     if (bmp <= 0x7F) {
-                        if (dstPos + 3 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         state = Iso2022JpEncoderState.Ascii
                         dst[dstPos++] = 0x1B.toByte()
                         dst[dstPos++] = 0x28.toByte()
@@ -487,7 +481,6 @@ public class Iso2022JpEncoder internal constructor() {
                         continue
                     }
                     if (c == '\u00A5' || c == '\u203E') {
-                        if (dstPos + 3 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         state = Iso2022JpEncoderState.Roman
                         dst[dstPos++] = 0x1B.toByte()
                         dst[dstPos++] = 0x28.toByte()
@@ -495,12 +488,13 @@ public class Iso2022JpEncoder internal constructor() {
                         continue
                     }
                     if (c.isHighSurrogate()) {
-                        state = Iso2022JpEncoderState.Ascii
-                        if (dstPos + 3 <= dst.size) {
-                            dst[dstPos++] = 0x1B.toByte()
-                            dst[dstPos++] = 0x28.toByte()
-                            dst[dstPos++] = 0x42.toByte()
+                        if (srcPos + 1 >= src.size && !last) {
+                            return Triple(EncoderResult.InputEmpty, srcPos, dstPos)
                         }
+                        state = Iso2022JpEncoderState.Ascii
+                        dst[dstPos++] = 0x1B.toByte()
+                        dst[dstPos++] = 0x28.toByte()
+                        dst[dstPos++] = 0x42.toByte()
                         if (srcPos + 1 < src.size) {
                             val next = src[srcPos + 1]
                             if (next.isLowSurrogate()) {
@@ -509,24 +503,19 @@ public class Iso2022JpEncoder internal constructor() {
                             } else {
                                 return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                             }
-                        } else if (!last) {
-                            return Triple(EncoderResult.InputEmpty, srcPos, dstPos)
                         } else {
                             return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                         }
                     } else if (c.isLowSurrogate()) {
                         state = Iso2022JpEncoderState.Ascii
-                        if (dstPos + 3 <= dst.size) {
-                            dst[dstPos++] = 0x1B.toByte()
-                            dst[dstPos++] = 0x28.toByte()
-                            dst[dstPos++] = 0x42.toByte()
-                        }
+                        dst[dstPos++] = 0x1B.toByte()
+                        dst[dstPos++] = 0x28.toByte()
+                        dst[dstPos++] = 0x42.toByte()
                         return Triple(EncoderResult.Unmappable(0xFFFD), srcPos + 1, dstPos)
                     }
 
                     val bmpMinusHiragana = bmp - 0x3041
                     if (bmpMinusHiragana in 0 until 0x53) {
-                        if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                         dst[dstPos++] = 0x24.toByte()
                         dst[dstPos++] = (0x21 + bmpMinusHiragana).toByte()
                         srcPos++
@@ -534,24 +523,20 @@ public class Iso2022JpEncoder internal constructor() {
                     } else if (bmp in 0x4E00..0x9FA0) {
                         val kanji = encodeKanji(bmp)
                         if (kanji != null) {
-                            if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                             dst[dstPos++] = kanji.first.toByte()
                             dst[dstPos++] = kanji.second.toByte()
                             srcPos++
                             continue
                         } else {
                             state = Iso2022JpEncoderState.Ascii
-                            if (dstPos + 3 <= dst.size) {
-                                dst[dstPos++] = 0x1B.toByte()
-                                dst[dstPos++] = 0x28.toByte()
-                                dst[dstPos++] = 0x42.toByte()
-                            }
+                            dst[dstPos++] = 0x1B.toByte()
+                            dst[dstPos++] = 0x28.toByte()
+                            dst[dstPos++] = 0x42.toByte()
                             return Triple(EncoderResult.Unmappable(bmp), srcPos + 1, dstPos)
                         }
                     } else {
                         val bmpMinusKatakana = bmp - 0x30A1
                         if (bmpMinusKatakana in 0 until 0x56) {
-                            if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                             dst[dstPos++] = 0x25.toByte()
                             dst[dstPos++] = (0x21 + bmpMinusKatakana).toByte()
                             srcPos++
@@ -559,7 +544,6 @@ public class Iso2022JpEncoder internal constructor() {
                         } else {
                             val bmpMinusSpace = bmp - 0x3000
                             if (bmpMinusSpace in 0 until 3) {
-                                if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                                 dst[dstPos++] = 0x21.toByte()
                                 dst[dstPos++] = (0x21 + bmpMinusSpace).toByte()
                                 srcPos++
@@ -569,13 +553,11 @@ public class Iso2022JpEncoder internal constructor() {
                             if (bmpMinusHalfWidth in 0..(0xFF9F - 0xFF61)) {
                                 val lead = if (bmp != 0xFF70 && bmp in 0xFF66..0xFF9D) 0x25 else 0x21
                                 val trail = ISO_2022_JP_HALF_WIDTH_TRAIL[bmpMinusHalfWidth].toInt() and 0xFF
-                                if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                                 dst[dstPos++] = lead.toByte()
                                 dst[dstPos++] = trail.toByte()
                                 srcPos++
                                 continue
                             } else if (bmp == 0x2212) {
-                                if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                                 dst[dstPos++] = 0x21.toByte()
                                 dst[dstPos++] = 0x5D.toByte()
                                 srcPos++
@@ -585,7 +567,6 @@ public class Iso2022JpEncoder internal constructor() {
                                 if (rPointer != null) {
                                     val lead = (rPointer / 94) + 0x21
                                     val trail = (rPointer % 94) + 0x21
-                                    if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                                     dst[dstPos++] = lead.toByte()
                                     dst[dstPos++] = trail.toByte()
                                     srcPos++
@@ -596,7 +577,6 @@ public class Iso2022JpEncoder internal constructor() {
                                     if (pos != null) {
                                         val lead = (pos / 94) + (0xF9 - 0x80)
                                         val trail = (pos % 94) + 0x21
-                                        if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                                         dst[dstPos++] = lead.toByte()
                                         dst[dstPos++] = trail.toByte()
                                         srcPos++
@@ -607,7 +587,6 @@ public class Iso2022JpEncoder internal constructor() {
                                 if (symPointer != null) {
                                     val lead = (symPointer / 94) + 0x21
                                     val trail = (symPointer % 94) + 0x21
-                                    if (dstPos + 2 > dst.size) return Triple(EncoderResult.OutputFull, srcPos, dstPos)
                                     dst[dstPos++] = lead.toByte()
                                     dst[dstPos++] = trail.toByte()
                                     srcPos++
@@ -615,11 +594,9 @@ public class Iso2022JpEncoder internal constructor() {
                                 }
 
                                 state = Iso2022JpEncoderState.Ascii
-                                if (dstPos + 3 <= dst.size) {
-                                    dst[dstPos++] = 0x1B.toByte()
-                                    dst[dstPos++] = 0x28.toByte()
-                                    dst[dstPos++] = 0x42.toByte()
-                                }
+                                dst[dstPos++] = 0x1B.toByte()
+                                dst[dstPos++] = 0x28.toByte()
+                                dst[dstPos++] = 0x42.toByte()
                                 return Triple(EncoderResult.Unmappable(bmp), srcPos + 1, dstPos)
                             }
                         }

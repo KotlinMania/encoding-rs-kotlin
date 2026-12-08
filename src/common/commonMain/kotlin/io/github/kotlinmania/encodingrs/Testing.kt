@@ -86,19 +86,21 @@ internal object Testing {
         expect: CharArray,
     ) {
         val decoder = encoding.newDecoder()
-        val dest = CharArray(decoder.maxUtf16BufferLength(head.size + tail.size) ?: (head.size + tail.size + 4))
+        val dest = CharArray(decoder.maxUtf16BufferLength(head.size + tail.size)!!)
         var totalRead = 0
         var totalWritten = 0
 
-        val (_, read1, written1) = decoder.decodeToUtf16Raw(head, dest, last = false)
-        totalRead += read1
-        totalWritten += written1
+        val res1 = decoder.decodeToUtf16(head, dest, last = false)
+        assertEq(CoderResult.InputEmpty, res1.result)
+        totalRead += res1.read
+        totalWritten += res1.written
 
         val tailDest = CharArray(dest.size - totalWritten)
-        val (_, read2, written2) = decoder.decodeToUtf16Raw(tail, tailDest, last = true)
-        tailDest.copyInto(dest, destinationOffset = totalWritten, startIndex = 0, endIndex = written2)
-        totalRead += read2
-        totalWritten += written2
+        val res2 = decoder.decodeToUtf16(tail, tailDest, last = true)
+        assertEq(CoderResult.InputEmpty, res2.result)
+        tailDest.copyInto(dest, destinationOffset = totalWritten, startIndex = 0, endIndex = res2.written)
+        totalRead += res2.read
+        totalWritten += res2.written
 
         assertEq(head.size + tail.size, totalRead)
         assertEq(expect.size, totalWritten)
@@ -129,23 +131,26 @@ internal object Testing {
         expect: String,
     ) {
         val decoder = encoding.newDecoder()
-        val dest = ByteArray(decoder.maxUtf8BufferLength(head.size + tail.size) ?: ((head.size + tail.size) * 3 + 4))
+        val dest = ByteArray(decoder.maxUtf8BufferLength(head.size + tail.size)!!)
         var totalRead = 0
         var totalWritten = 0
 
-        val (_, read1, written1) = decoder.decodeToUtf8WithoutReplacement(head, dest, last = false)
-        totalRead += read1
-        totalWritten += written1
+        val res1 = decoder.decodeToUtf8(head, dest, last = false)
+        assertEq(CoderResult.InputEmpty, res1.result)
+        totalRead += res1.read
+        totalWritten += res1.written
 
         val tailDest = ByteArray(dest.size - totalWritten)
-        val (_, read2, written2) = decoder.decodeToUtf8WithoutReplacement(tail, tailDest, last = true)
-        tailDest.copyInto(dest, destinationOffset = totalWritten, startIndex = 0, endIndex = written2)
-        totalRead += read2
-        totalWritten += written2
+        val res2 = decoder.decodeToUtf8(tail, tailDest, last = true)
+        assertEq(CoderResult.InputEmpty, res2.result)
+        tailDest.copyInto(dest, destinationOffset = totalWritten, startIndex = 0, endIndex = res2.written)
+        totalRead += res2.read
+        totalWritten += res2.written
 
+        val expectedBytes = expect.encodeToByteArray()
         assertEq(head.size + tail.size, totalRead)
-        val actualStr = dest.decodeToString(0, totalWritten)
-        assertEq(expect, actualStr)
+        assertEq(expectedBytes.size, totalWritten)
+        assertEq(expect, dest.decodeToString(0, totalWritten))
     }
 
     fun decodeToString(encoding: Encoding, bytes: ByteArray, expect: String) {

@@ -9,13 +9,11 @@ import kotlin.test.assertTrue
 
 class Big5Test {
     private fun decodeBig5(bytes: ByteArray, expect: String) {
-        val (decoded, _, _) = Encoding.BIG5.decode(bytes)
-        assertEquals(expect, decoded)
+        Testing.decode(BIG5, bytes, expect)
     }
 
     private fun encodeBig5(string: String, expect: ByteArray) {
-        val (encoded, _, _) = Encoding.BIG5.encode(string)
-        assertContentEquals(expect, encoded)
+        Testing.encode(BIG5, string, expect)
     }
 
     @Test

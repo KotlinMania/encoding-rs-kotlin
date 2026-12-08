@@ -6,22 +6,11 @@ import kotlin.test.assertEquals
 
 class ReplacementTest {
     private fun decodeReplacement(bytes: ByteArray, expect: String) {
-        val decoder = ReplacementDecoder.new()
-        val dst = CharArray(maxOf(10, bytes.size))
-        val (res, read, written) = decoder.decodeToUtf16Raw(bytes, dst)
-        if (expect.isEmpty()) {
-            assertEquals(DecoderResult.InputEmpty, res)
-            assertEquals(0, written)
-        } else {
-            assertEquals(DecoderResult.Malformed(1, 0), res)
-            assertEquals(1, read)
-            assertEquals(0, written)
-        }
+        Testing.decodeWithoutPadding(REPLACEMENT, bytes, expect)
     }
 
     private fun encodeReplacement(string: String, expect: ByteArray) {
-        // Replacement encoder produces empty output for any input
-        assertEquals(0, expect.size)
+        Testing.encode(REPLACEMENT, string, expect)
     }
 
     @Test
@@ -33,13 +22,11 @@ class ReplacementTest {
 
     @Test
     fun testReplacementEncode() {
+        // Empty
         encodeReplacement("", byteArrayOf())
-        encodeReplacement("ab", byteArrayOf())
-        encodeReplacement("\u0080", byteArrayOf())
-        encodeReplacement("\uFFFD", byteArrayOf())
-        encodeReplacement("\uFFFF", byteArrayOf())
-        encodeReplacement("\uD800\uDC00", byteArrayOf())
-        encodeReplacement("\uDBFF\uDFFF", byteArrayOf())
+
+        assertEquals(UTF_8, REPLACEMENT.newEncoder().encoding())
+        encodeReplacement("\uD83D\uDCA9\u2603", "\uD83D\uDCA9\u2603".encodeToByteArray())
     }
 
     @Test

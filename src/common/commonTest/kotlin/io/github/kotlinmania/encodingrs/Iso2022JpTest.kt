@@ -9,13 +9,11 @@ import kotlin.test.assertTrue
 
 class Iso2022JpTest {
     private fun decodeIso2022Jp(bytes: ByteArray, expect: String) {
-        val (decoded, _, _) = Encoding.ISO_2022_JP.decode(bytes)
-        assertEquals(expect, decoded)
+        Testing.decode(ISO_2022_JP, bytes, expect)
     }
 
     private fun encodeIso2022Jp(string: String, expect: ByteArray) {
-        val (encoded, _, _) = Encoding.ISO_2022_JP.encode(string)
-        assertContentEquals(expect, encoded)
+        Testing.encode(ISO_2022_JP, string, expect)
     }
 
     @Test

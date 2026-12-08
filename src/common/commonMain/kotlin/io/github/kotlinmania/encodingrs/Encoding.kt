@@ -1,5 +1,6 @@
 package io.github.kotlinmania.encodingrs
 
+import io.github.kotlinmania.rustlang.core.num.wrappingSub
 import io.github.kotlinmania.serde.SerdeError
 import io.github.kotlinmania.serde.SerdeResult
 import io.github.kotlinmania.serdecore.de.Deserialize
@@ -7,6 +8,9 @@ import io.github.kotlinmania.serdecore.de.Deserializer
 import io.github.kotlinmania.serdecore.de.Visitor
 import io.github.kotlinmania.serdecore.ser.Serialize
 import io.github.kotlinmania.serdecore.ser.Serializer
+import io.github.kotlinmania.rustlang.core.num.checkedAdd as rustCheckedAdd
+import io.github.kotlinmania.rustlang.core.num.checkedDiv as rustCheckedDiv
+import io.github.kotlinmania.rustlang.core.num.checkedMul as rustCheckedMul
 
 // This has to be the max length of an NCR instead of max
 // minus one, because we can't rely on getting the minus
@@ -32,6 +36,8 @@ class Encoding internal constructor(
     public override fun toString(): String = name
 
     public fun fmt(): String = name
+
+    public fun serialize(): String = name
 
     override fun <Ok> serialize(serializer: Serializer<Ok>): SerdeResult<Ok> =
         serializer.serializeStr(name)
@@ -64,7 +70,6 @@ class Encoding internal constructor(
             is VariantEncoding.Replacement,
             is VariantEncoding.Utf16Be,
             is VariantEncoding.Utf16Le,
-            is VariantEncoding.Iso2022Jp,
             -> false
             else -> true
         }
@@ -242,48 +247,89 @@ class Encoding internal constructor(
     }
 
     public companion object : Deserialize<Encoding> {
-        private const val LONGEST_LABEL_LENGTH: Int = 21
+        private const val LONGEST_LABEL_LENGTH: Int = 19
 
-        public val BIG5: Encoding = Encoding("Big5", VariantEncoding.Big5)
-        public val EUC_JP: Encoding = Encoding("EUC-JP", VariantEncoding.EucJp)
-        public val EUC_KR: Encoding = Encoding("EUC-KR", VariantEncoding.EucKr)
-        public val GBK: Encoding = Encoding("GBK", VariantEncoding.Gbk)
-        public val IBM866: Encoding = Encoding("IBM866", VariantEncoding.SingleByte(Data.ibm866, 0x0440, 96, 16))
-        public val ISO_2022_JP: Encoding = Encoding("ISO-2022-JP", VariantEncoding.Iso2022Jp)
-        public val ISO_8859_10: Encoding = Encoding("ISO-8859-10", VariantEncoding.SingleByte(Data.iso885910, 0x00DA, 90, 6))
-        public val ISO_8859_13: Encoding = Encoding("ISO-8859-13", VariantEncoding.SingleByte(Data.iso885913, 0x00DF, 95, 1))
-        public val ISO_8859_14: Encoding = Encoding("ISO-8859-14", VariantEncoding.SingleByte(Data.iso885914, 0x00DF, 95, 17))
-        public val ISO_8859_15: Encoding = Encoding("ISO-8859-15", VariantEncoding.SingleByte(Data.iso885915, 0x00BF, 63, 65))
-        public val ISO_8859_16: Encoding = Encoding("ISO-8859-16", VariantEncoding.SingleByte(Data.iso885916, 0x00DF, 95, 4))
-        public val ISO_8859_2: Encoding = Encoding("ISO-8859-2", VariantEncoding.SingleByte(Data.iso88592, 0x00DF, 95, 1))
-        public val ISO_8859_3: Encoding = Encoding("ISO-8859-3", VariantEncoding.SingleByte(Data.iso88593, 0x00DF, 95, 4))
-        public val ISO_8859_4: Encoding = Encoding("ISO-8859-4", VariantEncoding.SingleByte(Data.iso88594, 0x00DF, 95, 1))
-        public val ISO_8859_5: Encoding = Encoding("ISO-8859-5", VariantEncoding.SingleByte(Data.iso88595, 0x040E, 46, 66))
-        public val ISO_8859_6: Encoding = Encoding("ISO-8859-6", VariantEncoding.SingleByte(Data.iso88596, 0x0621, 65, 26))
-        public val ISO_8859_7: Encoding = Encoding("ISO-8859-7", VariantEncoding.SingleByte(Data.iso88597, 0x03A3, 83, 44))
-        public val ISO_8859_8: Encoding = Encoding("ISO-8859-8", VariantEncoding.SingleByte(Data.iso88598, 0x05D0, 96, 27))
-        public val ISO_8859_8_I: Encoding = Encoding("ISO-8859-8-I", VariantEncoding.SingleByte(Data.iso88598, 0x05D0, 96, 27))
-        public val KOI8_R: Encoding = Encoding("KOI8-R", VariantEncoding.SingleByte(Data.koi8r, 0x044E, 64, 1))
-        public val KOI8_U: Encoding = Encoding("KOI8-U", VariantEncoding.SingleByte(Data.koi8u, 0x044E, 64, 1))
-        public val MACINTOSH: Encoding = Encoding("macintosh", VariantEncoding.SingleByte(Data.macintosh, 0x00CD, 106, 3))
-        public val REPLACEMENT: Encoding = Encoding("replacement", VariantEncoding.Replacement)
-        public val SHIFT_JIS: Encoding = Encoding("Shift_JIS", VariantEncoding.ShiftJis)
-        public val UTF_16BE: Encoding = Encoding("UTF-16BE", VariantEncoding.Utf16Be)
-        public val UTF_16LE: Encoding = Encoding("UTF-16LE", VariantEncoding.Utf16Le)
-        public val UTF_8: Encoding = Encoding("UTF-8", VariantEncoding.Utf8)
-        public val WINDOWS_1250: Encoding = Encoding("windows-1250", VariantEncoding.SingleByte(Data.windows1250, 0x00DC, 92, 2))
-        public val WINDOWS_1251: Encoding = Encoding("windows-1251", VariantEncoding.SingleByte(Data.windows1251, 0x0410, 64, 64))
-        public val WINDOWS_1252: Encoding = Encoding("windows-1252", VariantEncoding.SingleByte(Data.windows1252, 0x00A0, 32, 96))
-        public val WINDOWS_1253: Encoding = Encoding("windows-1253", VariantEncoding.SingleByte(Data.windows1253, 0x03A3, 83, 44))
-        public val WINDOWS_1254: Encoding = Encoding("windows-1254", VariantEncoding.SingleByte(Data.windows1254, 0x00DF, 95, 17))
-        public val WINDOWS_1255: Encoding = Encoding("windows-1255", VariantEncoding.SingleByte(Data.windows1255, 0x05D0, 96, 27))
-        public val WINDOWS_1256: Encoding = Encoding("windows-1256", VariantEncoding.SingleByte(Data.windows1256, 0x0621, 65, 22))
-        public val WINDOWS_1257: Encoding = Encoding("windows-1257", VariantEncoding.SingleByte(Data.windows1257, 0x00DF, 95, 1))
-        public val WINDOWS_1258: Encoding = Encoding("windows-1258", VariantEncoding.SingleByte(Data.windows1258, 0x00DF, 95, 4))
-        public val WINDOWS_874: Encoding = Encoding("windows-874", VariantEncoding.SingleByte(Data.windows874, 0x0E01, 33, 58))
-        public val X_MAC_CYRILLIC: Encoding = Encoding("x-mac-cyrillic", VariantEncoding.SingleByte(Data.xMacCyrillic, 0x0430, 96, 31))
-        public val X_USER_DEFINED: Encoding = Encoding("x-user-defined", VariantEncoding.UserDefined)
-        public val GB18030: Encoding = Encoding("gb18030", VariantEncoding.Gb18030)
+        public val BIG5_INIT: Encoding = Encoding("Big5", VariantEncoding.Big5)
+        public val EUC_JP_INIT: Encoding = Encoding("EUC-JP", VariantEncoding.EucJp)
+        public val EUC_KR_INIT: Encoding = Encoding("EUC-KR", VariantEncoding.EucKr)
+        public val GBK_INIT: Encoding = Encoding("GBK", VariantEncoding.Gbk)
+        public val IBM866_INIT: Encoding = Encoding("IBM866", VariantEncoding.SingleByte(Data.ibm866, 0x0440, 96, 16))
+        public val ISO_2022_JP_INIT: Encoding = Encoding("ISO-2022-JP", VariantEncoding.Iso2022Jp)
+        public val ISO_8859_10_INIT: Encoding = Encoding("ISO-8859-10", VariantEncoding.SingleByte(Data.iso885910, 0x00DA, 90, 6))
+        public val ISO_8859_13_INIT: Encoding = Encoding("ISO-8859-13", VariantEncoding.SingleByte(Data.iso885913, 0x00DF, 95, 1))
+        public val ISO_8859_14_INIT: Encoding = Encoding("ISO-8859-14", VariantEncoding.SingleByte(Data.iso885914, 0x00DF, 95, 17))
+        public val ISO_8859_15_INIT: Encoding = Encoding("ISO-8859-15", VariantEncoding.SingleByte(Data.iso885915, 0x00BF, 63, 65))
+        public val ISO_8859_16_INIT: Encoding = Encoding("ISO-8859-16", VariantEncoding.SingleByte(Data.iso885916, 0x00DF, 95, 4))
+        public val ISO_8859_2_INIT: Encoding = Encoding("ISO-8859-2", VariantEncoding.SingleByte(Data.iso88592, 0x00DF, 95, 1))
+        public val ISO_8859_3_INIT: Encoding = Encoding("ISO-8859-3", VariantEncoding.SingleByte(Data.iso88593, 0x00DF, 95, 4))
+        public val ISO_8859_4_INIT: Encoding = Encoding("ISO-8859-4", VariantEncoding.SingleByte(Data.iso88594, 0x00DF, 95, 1))
+        public val ISO_8859_5_INIT: Encoding = Encoding("ISO-8859-5", VariantEncoding.SingleByte(Data.iso88595, 0x040E, 46, 66))
+        public val ISO_8859_6_INIT: Encoding = Encoding("ISO-8859-6", VariantEncoding.SingleByte(Data.iso88596, 0x0621, 65, 26))
+        public val ISO_8859_7_INIT: Encoding = Encoding("ISO-8859-7", VariantEncoding.SingleByte(Data.iso88597, 0x03A3, 83, 44))
+        public val ISO_8859_8_INIT: Encoding = Encoding("ISO-8859-8", VariantEncoding.SingleByte(Data.iso88598, 0x05D0, 96, 27))
+        public val ISO_8859_8_I_INIT: Encoding = Encoding("ISO-8859-8-I", VariantEncoding.SingleByte(Data.iso88598, 0x05D0, 96, 27))
+        public val KOI8_R_INIT: Encoding = Encoding("KOI8-R", VariantEncoding.SingleByte(Data.koi8r, 0x044E, 64, 1))
+        public val KOI8_U_INIT: Encoding = Encoding("KOI8-U", VariantEncoding.SingleByte(Data.koi8u, 0x044E, 64, 1))
+        public val MACINTOSH_INIT: Encoding = Encoding("macintosh", VariantEncoding.SingleByte(Data.macintosh, 0x00CD, 106, 3))
+        public val REPLACEMENT_INIT: Encoding = Encoding("replacement", VariantEncoding.Replacement)
+        public val SHIFT_JIS_INIT: Encoding = Encoding("Shift_JIS", VariantEncoding.ShiftJis)
+        public val UTF_16BE_INIT: Encoding = Encoding("UTF-16BE", VariantEncoding.Utf16Be)
+        public val UTF_16LE_INIT: Encoding = Encoding("UTF-16LE", VariantEncoding.Utf16Le)
+        public val UTF_8_INIT: Encoding = Encoding("UTF-8", VariantEncoding.Utf8)
+        public val WINDOWS_1250_INIT: Encoding = Encoding("windows-1250", VariantEncoding.SingleByte(Data.windows1250, 0x00DC, 92, 2))
+        public val WINDOWS_1251_INIT: Encoding = Encoding("windows-1251", VariantEncoding.SingleByte(Data.windows1251, 0x0410, 64, 64))
+        public val WINDOWS_1252_INIT: Encoding = Encoding("windows-1252", VariantEncoding.SingleByte(Data.windows1252, 0x00A0, 32, 96))
+        public val WINDOWS_1253_INIT: Encoding = Encoding("windows-1253", VariantEncoding.SingleByte(Data.windows1253, 0x03A3, 83, 44))
+        public val WINDOWS_1254_INIT: Encoding = Encoding("windows-1254", VariantEncoding.SingleByte(Data.windows1254, 0x00DF, 95, 17))
+        public val WINDOWS_1255_INIT: Encoding = Encoding("windows-1255", VariantEncoding.SingleByte(Data.windows1255, 0x05D0, 96, 27))
+        public val WINDOWS_1256_INIT: Encoding = Encoding("windows-1256", VariantEncoding.SingleByte(Data.windows1256, 0x0621, 65, 22))
+        public val WINDOWS_1257_INIT: Encoding = Encoding("windows-1257", VariantEncoding.SingleByte(Data.windows1257, 0x00DF, 95, 1))
+        public val WINDOWS_1258_INIT: Encoding = Encoding("windows-1258", VariantEncoding.SingleByte(Data.windows1258, 0x00DF, 95, 4))
+        public val WINDOWS_874_INIT: Encoding = Encoding("windows-874", VariantEncoding.SingleByte(Data.windows874, 0x0E01, 33, 58))
+        public val X_MAC_CYRILLIC_INIT: Encoding = Encoding("x-mac-cyrillic", VariantEncoding.SingleByte(Data.xMacCyrillic, 0x0430, 96, 31))
+        public val X_USER_DEFINED_INIT: Encoding = Encoding("x-user-defined", VariantEncoding.UserDefined)
+        public val GB18030_INIT: Encoding = Encoding("gb18030", VariantEncoding.Gb18030)
+
+        public val BIG5: Encoding = BIG5_INIT
+        public val EUC_JP: Encoding = EUC_JP_INIT
+        public val EUC_KR: Encoding = EUC_KR_INIT
+        public val GBK: Encoding = GBK_INIT
+        public val IBM866: Encoding = IBM866_INIT
+        public val ISO_2022_JP: Encoding = ISO_2022_JP_INIT
+        public val ISO_8859_10: Encoding = ISO_8859_10_INIT
+        public val ISO_8859_13: Encoding = ISO_8859_13_INIT
+        public val ISO_8859_14: Encoding = ISO_8859_14_INIT
+        public val ISO_8859_15: Encoding = ISO_8859_15_INIT
+        public val ISO_8859_16: Encoding = ISO_8859_16_INIT
+        public val ISO_8859_2: Encoding = ISO_8859_2_INIT
+        public val ISO_8859_3: Encoding = ISO_8859_3_INIT
+        public val ISO_8859_4: Encoding = ISO_8859_4_INIT
+        public val ISO_8859_5: Encoding = ISO_8859_5_INIT
+        public val ISO_8859_6: Encoding = ISO_8859_6_INIT
+        public val ISO_8859_7: Encoding = ISO_8859_7_INIT
+        public val ISO_8859_8: Encoding = ISO_8859_8_INIT
+        public val ISO_8859_8_I: Encoding = ISO_8859_8_I_INIT
+        public val KOI8_R: Encoding = KOI8_R_INIT
+        public val KOI8_U: Encoding = KOI8_U_INIT
+        public val MACINTOSH: Encoding = MACINTOSH_INIT
+        public val REPLACEMENT: Encoding = REPLACEMENT_INIT
+        public val SHIFT_JIS: Encoding = SHIFT_JIS_INIT
+        public val UTF_16BE: Encoding = UTF_16BE_INIT
+        public val UTF_16LE: Encoding = UTF_16LE_INIT
+        public val UTF_8: Encoding = UTF_8_INIT
+        public val WINDOWS_1250: Encoding = WINDOWS_1250_INIT
+        public val WINDOWS_1251: Encoding = WINDOWS_1251_INIT
+        public val WINDOWS_1252: Encoding = WINDOWS_1252_INIT
+        public val WINDOWS_1253: Encoding = WINDOWS_1253_INIT
+        public val WINDOWS_1254: Encoding = WINDOWS_1254_INIT
+        public val WINDOWS_1255: Encoding = WINDOWS_1255_INIT
+        public val WINDOWS_1256: Encoding = WINDOWS_1256_INIT
+        public val WINDOWS_1257: Encoding = WINDOWS_1257_INIT
+        public val WINDOWS_1258: Encoding = WINDOWS_1258_INIT
+        public val WINDOWS_874: Encoding = WINDOWS_874_INIT
+        public val X_MAC_CYRILLIC: Encoding = X_MAC_CYRILLIC_INIT
+        public val X_USER_DEFINED: Encoding = X_USER_DEFINED_INIT
+        public val GB18030: Encoding = GB18030_INIT
 
         private val LABELS_SORTED: Array<String> =
             arrayOf(
@@ -1048,9 +1094,7 @@ class Decoder internal constructor(
         while (true) {
             when (lifeCycle) {
                 DecoderLifeCycle.Converting -> {
-                    val currentSlice = if (offset == 0) src else src.copyOfRange(offset, src.size)
-                    val (res, read, written) = variant.decodeToUtf16Raw(currentSlice, dst, last)
-                    return Triple(res, read + offset, written)
+                    return decodeToUtf16CheckingEndWithOffset(src, dst, last, offset)
                 }
                 DecoderLifeCycle.AtStart -> {
                     if (src.isEmpty()) {
@@ -1208,7 +1252,7 @@ class Decoder internal constructor(
             when (firstResult) {
                 is DecoderResult.InputEmpty -> {
                     val subDst = dst.copyOfRange(firstWritten, dst.size)
-                    val (result, read, written) = variant.decodeToUtf16Raw(src, subDst, last)
+                    val (result, read, written) = decodeToUtf16CheckingEnd(src, subDst, last)
                     subDst.copyInto(dst, destinationOffset = firstWritten, startIndex = 0, endIndex = written)
                     firstResult = result
                     outRead = read
@@ -1223,7 +1267,7 @@ class Decoder internal constructor(
             }
             return Triple(firstResult, outRead, firstWritten)
         }
-        return variant.decodeToUtf16Raw(src, dst, last)
+        return decodeToUtf16CheckingEnd(src, dst, last)
     }
 
     private fun decodeToUtf16AfterTwoPotentialBomBytes(
@@ -1240,7 +1284,7 @@ class Decoder internal constructor(
             when (firstResult) {
                 is DecoderResult.InputEmpty -> {
                     val subDst = dst.copyOfRange(firstWritten, dst.size)
-                    val (result, read, written) = variant.decodeToUtf16Raw(src, subDst, last)
+                    val (result, read, written) = decodeToUtf16CheckingEnd(src, subDst, last)
                     subDst.copyInto(dst, destinationOffset = firstWritten, startIndex = 0, endIndex = written)
                     firstResult = result
                     outRead = read
@@ -1261,7 +1305,32 @@ class Decoder internal constructor(
         if (offset == 1) {
             return decodeToUtf16AfterOnePotentialBomByte(src, dst, last, 0, 0xEF.toByte())
         }
-        return variant.decodeToUtf16Raw(src, dst, last)
+        return decodeToUtf16CheckingEnd(src, dst, last)
+    }
+
+    private fun decodeToUtf16CheckingEndWithOffset(
+        src: ByteArray,
+        dst: CharArray,
+        last: Boolean,
+        offset: Int,
+    ): Triple<DecoderResult, Int, Int> {
+        check(lifeCycle == DecoderLifeCycle.Converting)
+        val currentSlice = if (offset == 0) src else src.copyOfRange(offset, src.size)
+        val (result, read, written) = decodeToUtf16CheckingEnd(currentSlice, dst, last)
+        return Triple(result, read + offset, written)
+    }
+
+    private fun decodeToUtf16CheckingEnd(
+        src: ByteArray,
+        dst: CharArray,
+        last: Boolean,
+    ): Triple<DecoderResult, Int, Int> {
+        check(lifeCycle == DecoderLifeCycle.Converting)
+        val (result, read, written) = variant.decodeToUtf16Raw(src, dst, last)
+        if (last && result == DecoderResult.InputEmpty) {
+            lifeCycle = DecoderLifeCycle.Finished
+        }
+        return Triple(result, read, written)
     }
 
     public fun decodeToUtf16Raw(
@@ -1620,10 +1689,7 @@ class Decoder internal constructor(
         src: ByteArray,
         dst: CharArray,
         last: Boolean = false,
-    ): DecodeResult {
-        val bytes = dst.concatToString().encodeToByteArray()
-        return decodeToUtf8(src, bytes, last)
-    }
+    ): DecodeResult = decodeToUtf16(src, dst, last)
 
     public fun decodeToString(
         src: ByteArray,
@@ -1640,10 +1706,7 @@ class Decoder internal constructor(
         src: ByteArray,
         dst: CharArray,
         last: Boolean = false,
-    ): Triple<DecoderResult, Int, Int> {
-        val bytes = dst.concatToString().encodeToByteArray()
-        return decodeToUtf8WithoutReplacement(src, bytes, last)
-    }
+    ): Triple<DecoderResult, Int, Int> = decodeToUtf16WithoutReplacement(src, dst, last)
 
     public fun decodeToStringWithoutReplacement(
         src: ByteArray,
@@ -1884,51 +1947,92 @@ class Encoder internal constructor(
     }
 }
 
-public val BIG5: Encoding = Encoding.BIG5
-public val EUC_JP: Encoding = Encoding.EUC_JP
-public val EUC_KR: Encoding = Encoding.EUC_KR
-public val GB18030: Encoding = Encoding.GB18030
-public val GBK: Encoding = Encoding.GBK
-public val IBM866: Encoding = Encoding.IBM866
-public val ISO_2022_JP: Encoding = Encoding.ISO_2022_JP
-public val ISO_8859_10: Encoding = Encoding.ISO_8859_10
-public val ISO_8859_13: Encoding = Encoding.ISO_8859_13
-public val ISO_8859_14: Encoding = Encoding.ISO_8859_14
-public val ISO_8859_15: Encoding = Encoding.ISO_8859_15
-public val ISO_8859_16: Encoding = Encoding.ISO_8859_16
-public val ISO_8859_2: Encoding = Encoding.ISO_8859_2
-public val ISO_8859_3: Encoding = Encoding.ISO_8859_3
-public val ISO_8859_4: Encoding = Encoding.ISO_8859_4
-public val ISO_8859_5: Encoding = Encoding.ISO_8859_5
-public val ISO_8859_6: Encoding = Encoding.ISO_8859_6
-public val ISO_8859_7: Encoding = Encoding.ISO_8859_7
-public val ISO_8859_8: Encoding = Encoding.ISO_8859_8
-public val ISO_8859_8_I: Encoding = Encoding.ISO_8859_8_I
-public val KOI8_R: Encoding = Encoding.KOI8_R
-public val KOI8_U: Encoding = Encoding.KOI8_U
-public val MACINTOSH: Encoding = Encoding.MACINTOSH
-public val REPLACEMENT: Encoding = Encoding.REPLACEMENT
-public val SHIFT_JIS: Encoding = Encoding.SHIFT_JIS
-public val UTF_16BE: Encoding = Encoding.UTF_16BE
-public val UTF_16LE: Encoding = Encoding.UTF_16LE
-public val UTF_8: Encoding = Encoding.UTF_8
-public val WINDOWS_1250: Encoding = Encoding.WINDOWS_1250
-public val WINDOWS_1251: Encoding = Encoding.WINDOWS_1251
-public val WINDOWS_1252: Encoding = Encoding.WINDOWS_1252
-public val WINDOWS_1253: Encoding = Encoding.WINDOWS_1253
-public val WINDOWS_1254: Encoding = Encoding.WINDOWS_1254
-public val WINDOWS_1255: Encoding = Encoding.WINDOWS_1255
-public val WINDOWS_1256: Encoding = Encoding.WINDOWS_1256
-public val WINDOWS_1257: Encoding = Encoding.WINDOWS_1257
-public val WINDOWS_1258: Encoding = Encoding.WINDOWS_1258
-public val WINDOWS_874: Encoding = Encoding.WINDOWS_874
-public val X_MAC_CYRILLIC: Encoding = Encoding.X_MAC_CYRILLIC
-public val X_USER_DEFINED: Encoding = Encoding.X_USER_DEFINED
+public val BIG5_INIT: Encoding = Encoding.BIG5_INIT
+public val EUC_JP_INIT: Encoding = Encoding.EUC_JP_INIT
+public val EUC_KR_INIT: Encoding = Encoding.EUC_KR_INIT
+public val GB18030_INIT: Encoding = Encoding.GB18030_INIT
+public val GBK_INIT: Encoding = Encoding.GBK_INIT
+public val IBM866_INIT: Encoding = Encoding.IBM866_INIT
+public val ISO_2022_JP_INIT: Encoding = Encoding.ISO_2022_JP_INIT
+public val ISO_8859_10_INIT: Encoding = Encoding.ISO_8859_10_INIT
+public val ISO_8859_13_INIT: Encoding = Encoding.ISO_8859_13_INIT
+public val ISO_8859_14_INIT: Encoding = Encoding.ISO_8859_14_INIT
+public val ISO_8859_15_INIT: Encoding = Encoding.ISO_8859_15_INIT
+public val ISO_8859_16_INIT: Encoding = Encoding.ISO_8859_16_INIT
+public val ISO_8859_2_INIT: Encoding = Encoding.ISO_8859_2_INIT
+public val ISO_8859_3_INIT: Encoding = Encoding.ISO_8859_3_INIT
+public val ISO_8859_4_INIT: Encoding = Encoding.ISO_8859_4_INIT
+public val ISO_8859_5_INIT: Encoding = Encoding.ISO_8859_5_INIT
+public val ISO_8859_6_INIT: Encoding = Encoding.ISO_8859_6_INIT
+public val ISO_8859_7_INIT: Encoding = Encoding.ISO_8859_7_INIT
+public val ISO_8859_8_INIT: Encoding = Encoding.ISO_8859_8_INIT
+public val ISO_8859_8_I_INIT: Encoding = Encoding.ISO_8859_8_I_INIT
+public val KOI8_R_INIT: Encoding = Encoding.KOI8_R_INIT
+public val KOI8_U_INIT: Encoding = Encoding.KOI8_U_INIT
+public val MACINTOSH_INIT: Encoding = Encoding.MACINTOSH_INIT
+public val REPLACEMENT_INIT: Encoding = Encoding.REPLACEMENT_INIT
+public val SHIFT_JIS_INIT: Encoding = Encoding.SHIFT_JIS_INIT
+public val UTF_16BE_INIT: Encoding = Encoding.UTF_16BE_INIT
+public val UTF_16LE_INIT: Encoding = Encoding.UTF_16LE_INIT
+public val UTF_8_INIT: Encoding = Encoding.UTF_8_INIT
+public val WINDOWS_1250_INIT: Encoding = Encoding.WINDOWS_1250_INIT
+public val WINDOWS_1251_INIT: Encoding = Encoding.WINDOWS_1251_INIT
+public val WINDOWS_1252_INIT: Encoding = Encoding.WINDOWS_1252_INIT
+public val WINDOWS_1253_INIT: Encoding = Encoding.WINDOWS_1253_INIT
+public val WINDOWS_1254_INIT: Encoding = Encoding.WINDOWS_1254_INIT
+public val WINDOWS_1255_INIT: Encoding = Encoding.WINDOWS_1255_INIT
+public val WINDOWS_1256_INIT: Encoding = Encoding.WINDOWS_1256_INIT
+public val WINDOWS_1257_INIT: Encoding = Encoding.WINDOWS_1257_INIT
+public val WINDOWS_1258_INIT: Encoding = Encoding.WINDOWS_1258_INIT
+public val WINDOWS_874_INIT: Encoding = Encoding.WINDOWS_874_INIT
+public val X_MAC_CYRILLIC_INIT: Encoding = Encoding.X_MAC_CYRILLIC_INIT
+public val X_USER_DEFINED_INIT: Encoding = Encoding.X_USER_DEFINED_INIT
+
+public val BIG5: Encoding = BIG5_INIT
+public val EUC_JP: Encoding = EUC_JP_INIT
+public val EUC_KR: Encoding = EUC_KR_INIT
+public val GB18030: Encoding = GB18030_INIT
+public val GBK: Encoding = GBK_INIT
+public val IBM866: Encoding = IBM866_INIT
+public val ISO_2022_JP: Encoding = ISO_2022_JP_INIT
+public val ISO_8859_10: Encoding = ISO_8859_10_INIT
+public val ISO_8859_13: Encoding = ISO_8859_13_INIT
+public val ISO_8859_14: Encoding = ISO_8859_14_INIT
+public val ISO_8859_15: Encoding = ISO_8859_15_INIT
+public val ISO_8859_16: Encoding = ISO_8859_16_INIT
+public val ISO_8859_2: Encoding = ISO_8859_2_INIT
+public val ISO_8859_3: Encoding = ISO_8859_3_INIT
+public val ISO_8859_4: Encoding = ISO_8859_4_INIT
+public val ISO_8859_5: Encoding = ISO_8859_5_INIT
+public val ISO_8859_6: Encoding = ISO_8859_6_INIT
+public val ISO_8859_7: Encoding = ISO_8859_7_INIT
+public val ISO_8859_8: Encoding = ISO_8859_8_INIT
+public val ISO_8859_8_I: Encoding = ISO_8859_8_I_INIT
+public val KOI8_R: Encoding = KOI8_R_INIT
+public val KOI8_U: Encoding = KOI8_U_INIT
+public val MACINTOSH: Encoding = MACINTOSH_INIT
+public val REPLACEMENT: Encoding = REPLACEMENT_INIT
+public val SHIFT_JIS: Encoding = SHIFT_JIS_INIT
+public val UTF_16BE: Encoding = UTF_16BE_INIT
+public val UTF_16LE: Encoding = UTF_16LE_INIT
+public val UTF_8: Encoding = UTF_8_INIT
+public val WINDOWS_1250: Encoding = WINDOWS_1250_INIT
+public val WINDOWS_1251: Encoding = WINDOWS_1251_INIT
+public val WINDOWS_1252: Encoding = WINDOWS_1252_INIT
+public val WINDOWS_1253: Encoding = WINDOWS_1253_INIT
+public val WINDOWS_1254: Encoding = WINDOWS_1254_INIT
+public val WINDOWS_1255: Encoding = WINDOWS_1255_INIT
+public val WINDOWS_1256: Encoding = WINDOWS_1256_INIT
+public val WINDOWS_1257: Encoding = WINDOWS_1257_INIT
+public val WINDOWS_1258: Encoding = WINDOWS_1258_INIT
+public val WINDOWS_874: Encoding = WINDOWS_874_INIT
+public val X_MAC_CYRILLIC: Encoding = X_MAC_CYRILLIC_INIT
+public val X_USER_DEFINED: Encoding = X_USER_DEFINED_INIT
 
 /**
  * Visitor for deserializing Encoding references.
  */
-public object EncodingVisitor : Visitor<Encoding> {
+private object EncodingVisitor : Visitor<Encoding> {
     override fun expecting(): String = "a valid encoding label"
 
     override fun visitStr(v: String): SerdeResult<Encoding> {
@@ -2088,34 +2192,34 @@ internal fun writeNcr(unmappable: Int, dst: ByteArray, dstOffset: Int = 0): Int 
 }
 
 internal fun inRange16(i: Int, start: Int, end: Int): Boolean =
-    ((i - start) and 0xFFFF) < (end - start)
+    i.toUShort().wrappingSub(start.toUShort()) < (end - start).toUShort()
 
 internal fun inRange32(i: Long, start: Long, end: Long): Boolean =
-    ((i - start) and 0xFFFFFFFFL) < (end - start)
+    i.toUInt().wrappingSub(start.toUInt()) < (end - start).toUInt()
 
 internal fun inInclusiveRange8(i: Byte, start: Byte, end: Byte): Boolean =
-    ((i.toInt() - start.toInt()) and 0xFF) <= ((end.toInt() - start.toInt()) and 0xFF)
+    i.toUByte().wrappingSub(start.toUByte()) <= (end.toInt() - start.toInt()).toUByte()
 
 internal fun inInclusiveRange16(i: Int, start: Int, end: Int): Boolean =
-    ((i - start) and 0xFFFF) <= (end - start)
+    i.toUShort().wrappingSub(start.toUShort()) <= (end - start).toUShort()
 
 internal fun inInclusiveRange32(i: Long, start: Long, end: Long): Boolean =
-    ((i - start) and 0xFFFFFFFFL) <= (end - start)
+    i.toUInt().wrappingSub(start.toUInt()) <= (end - start).toUInt()
 
 internal fun inInclusiveRange(i: Int, start: Int, end: Int): Boolean =
-    (i - start) in 0..(end - start)
+    i.toUInt().wrappingSub(start.toUInt()) <= (end - start).toUInt()
 
 internal fun checkedAdd(num: Int, opt: Int?): Int? =
-    opt?.let { if (Int.MAX_VALUE - num < it) null else it + num }
+    opt?.let { if (it < 0 || num < 0) null else it.rustCheckedAdd(num) }
 
 internal fun checkedAddOpt(one: Int?, other: Int?): Int? =
     one?.let { checkedAdd(it, other) }
 
 internal fun checkedMul(num: Int, opt: Int?): Int? =
-    opt?.let { if (num != 0 && it > Int.MAX_VALUE / num) null else it * num }
+    opt?.let { if (it < 0 || num < 0) null else it.rustCheckedMul(num) }
 
 internal fun checkedDiv(opt: Int?, num: Int): Int? =
-    opt?.let { it / num }
+    opt?.let { if (it < 0 || num <= 0) null else it.rustCheckedDiv(num) }
 
 internal fun checkedNextPowerOfTwo(opt: Int?): Int? =
     opt?.let {

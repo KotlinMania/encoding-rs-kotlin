@@ -2,11 +2,11 @@
   "type": "port",
   "name": "encoding-rs-kotlin",
   "source": {
-    "path": "tmp",
+    "path": "tmp/encoding_rs/src",
     "lang": "rust"
   },
   "target": {
-    "path": "src/common/commonMain/kotlin/io/github/kotlinmania/encodingrs",
+    "path": "src/common",
     "lang": "kotlin"
   },
   "checks": {

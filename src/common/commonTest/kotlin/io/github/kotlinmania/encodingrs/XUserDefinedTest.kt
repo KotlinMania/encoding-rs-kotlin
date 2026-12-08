@@ -2,30 +2,17 @@
 package io.github.kotlinmania.encodingrs
 
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class XUserDefinedTest {
     private fun decodeXUserDefined(bytes: ByteArray, expect: String) {
-        val decoder = UserDefinedDecoder.new()
-        val dst = CharArray(bytes.size)
-        val (res, read, written) = decoder.decodeToUtf16Raw(bytes, dst)
-        assertEquals(DecoderResult.InputEmpty, res)
-        assertEquals(bytes.size, read)
-        assertEquals(bytes.size, written)
-        assertEquals(expect, dst.concatToString())
+        Testing.decode(X_USER_DEFINED, bytes, expect)
     }
 
     private fun encodeXUserDefined(string: String, expect: ByteArray) {
-        val encoder = UserDefinedEncoder.new()
-        val src = string.toCharArray()
-        val dst = ByteArray(src.size)
-        val (res, read, written) = encoder.encodeFromUtf16Raw(src, dst)
-        assertEquals(EncoderResult.InputEmpty, res)
-        assertEquals(src.size, read)
-        assertEquals(expect.size, written)
-        for (i in expect.indices) {
-            assertEquals(expect[i], dst[i])
-        }
+        Testing.encode(X_USER_DEFINED, string, expect)
     }
 
     @Test
@@ -73,16 +60,19 @@ class XUserDefinedTest {
         encodeXUserDefined("\u0061\u0062", byteArrayOf(0x61, 0x62))
 
         encodeXUserDefined("\uF780\uF7FF", byteArrayOf(0x80.toByte(), 0xFF.toByte()))
+        encodeXUserDefined("\uF77F\uF800", "&#63359;&#63488;".encodeToByteArray())
     }
 
     @Test
     fun testXUserDefinedFromTwoLowSurrogates() {
-        val encoder = UserDefinedEncoder.new()
-        val src = charArrayOf(0xDC00.toChar(), 0xDEDE.toChar())
-        val dst = ByteArray(40)
-        val (res, read, written) = encoder.encodeFromUtf16Raw(src, dst)
-        assertEquals(EncoderResult.Unmappable(0xDC00.toChar()), res)
-        assertEquals(0, read)
-        assertEquals(0, written)
+        val expectation = "&#65533;&#65533;".encodeToByteArray()
+        val output = ByteArray(40)
+        val encoder = X_USER_DEFINED.newEncoder()
+        val outcome = encoder.encodeFromUtf16(charArrayOf(0xDC00.toChar(), 0xDEDE.toChar()), output, true)
+        assertEquals(CoderResult.InputEmpty, outcome.result)
+        assertEquals(2, outcome.read)
+        assertEquals(expectation.size, outcome.written)
+        assertTrue(outcome.hadErrors)
+        assertContentEquals(expectation, output.copyOfRange(0, outcome.written))
     }
 }

@@ -633,9 +633,10 @@ class EncodingTest {
     fun testBufferEndUtf16be() {
         val decoder = UTF_16BE.newDecoderWithoutBomHandling()
         val dest = ByteArray(4)
-        val res = decoder.decodeToUtf8WithoutReplacement(byteArrayOf(0xD8.toByte(), 0x00), dest, false)
-        assertEquals(DecoderResult.InputEmpty, res.first)
-        assertEquals(2, res.second)
+        val res = decoder.decodeToUtf8(byteArrayOf(0xD8.toByte(), 0x00), dest, false)
+        assertEquals(DecodeResult(CoderResult.InputEmpty, 2, 0, false), res)
+
+        decoder.decodeToUtf8(byteArrayOf(0xD8.toByte(), 0x00), dest, true)
     }
 
     @Test
@@ -652,7 +653,7 @@ class EncodingTest {
 
     @Test
     fun testIso2022JpNcrExtraFromUtf16() {
-        val dst = ByteArray(10)
+        val dst = ByteArray(17)
         val encoder = ISO_2022_JP.newEncoder()
         val outcome =
             encoder.encodeFromUtf16(charArrayOf(0x3041.toChar(), 0xFFFF.toChar()), dst, true)
@@ -661,7 +662,7 @@ class EncodingTest {
 
     @Test
     fun testIso2022JpNcrExtraFromUtf8() {
-        val dst = ByteArray(10)
+        val dst = ByteArray(17)
         val encoder = ISO_2022_JP.newEncoder()
         val outcome =
             encoder.encodeFromUtf8("\u3041\uFFFF", dst, true)
@@ -794,5 +795,71 @@ class EncodingTest {
         assertEquals(1, X_USER_DEFINED.newDecoderWithoutBomHandling().latin1ByteCompatibleUpTo(buffer))
 
         assertNull(UTF_8.newDecoder().latin1ByteCompatibleUpTo(buffer))
+
+        val decoder = UTF_8.newDecoder()
+        val output = CharArray(4)
+        decoder.decodeToUtf16(byteArrayOf(0xEF.toByte()), output, false)
+        assertNull(decoder.latin1ByteCompatibleUpTo(buffer))
+        decoder.decodeToUtf16(byteArrayOf(0xBB.toByte(), 0xBF.toByte()), output, false)
+        assertEquals(1, decoder.latin1ByteCompatibleUpTo(buffer))
+        decoder.decodeToUtf16(byteArrayOf(0xEF.toByte()), output, false)
+        assertNull(decoder.latin1ByteCompatibleUpTo(buffer))
+    }
+
+    @Test
+    fun testInitStaticsAndBorrowableMetadata() {
+        val pairs =
+            listOf(
+                BIG5_INIT to BIG5,
+                EUC_JP_INIT to EUC_JP,
+                EUC_KR_INIT to EUC_KR,
+                GB18030_INIT to GB18030,
+                GBK_INIT to GBK,
+                IBM866_INIT to IBM866,
+                ISO_2022_JP_INIT to ISO_2022_JP,
+                ISO_8859_10_INIT to ISO_8859_10,
+                ISO_8859_13_INIT to ISO_8859_13,
+                ISO_8859_14_INIT to ISO_8859_14,
+                ISO_8859_15_INIT to ISO_8859_15,
+                ISO_8859_16_INIT to ISO_8859_16,
+                ISO_8859_2_INIT to ISO_8859_2,
+                ISO_8859_3_INIT to ISO_8859_3,
+                ISO_8859_4_INIT to ISO_8859_4,
+                ISO_8859_5_INIT to ISO_8859_5,
+                ISO_8859_6_INIT to ISO_8859_6,
+                ISO_8859_7_INIT to ISO_8859_7,
+                ISO_8859_8_INIT to ISO_8859_8,
+                ISO_8859_8_I_INIT to ISO_8859_8_I,
+                KOI8_R_INIT to KOI8_R,
+                KOI8_U_INIT to KOI8_U,
+                MACINTOSH_INIT to MACINTOSH,
+                REPLACEMENT_INIT to REPLACEMENT,
+                SHIFT_JIS_INIT to SHIFT_JIS,
+                UTF_16BE_INIT to UTF_16BE,
+                UTF_16LE_INIT to UTF_16LE,
+                UTF_8_INIT to UTF_8,
+                WINDOWS_1250_INIT to WINDOWS_1250,
+                WINDOWS_1251_INIT to WINDOWS_1251,
+                WINDOWS_1252_INIT to WINDOWS_1252,
+                WINDOWS_1253_INIT to WINDOWS_1253,
+                WINDOWS_1254_INIT to WINDOWS_1254,
+                WINDOWS_1255_INIT to WINDOWS_1255,
+                WINDOWS_1256_INIT to WINDOWS_1256,
+                WINDOWS_1257_INIT to WINDOWS_1257,
+                WINDOWS_1258_INIT to WINDOWS_1258,
+                WINDOWS_874_INIT to WINDOWS_874,
+                X_MAC_CYRILLIC_INIT to X_MAC_CYRILLIC,
+                X_USER_DEFINED_INIT to X_USER_DEFINED,
+            )
+        assertEquals(40, pairs.size)
+        for ((initStatic, refStatic) in pairs) {
+            assertEquals(initStatic, refStatic)
+            assertEquals(refStatic.name, refStatic.serialize())
+            assertEquals(refStatic, refStatic.deserialize(refStatic.serialize()))
+        }
+        assertTrue(ISO_2022_JP.isPotentiallyBorrowable())
+        assertFalse(REPLACEMENT.isPotentiallyBorrowable())
+        assertFalse(UTF_16BE.isPotentiallyBorrowable())
+        assertFalse(UTF_16LE.isPotentiallyBorrowable())
     }
 }
